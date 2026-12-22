@@ -851,9 +851,9 @@
      body.reading hides `main`'s other children; the head sticks to the top of
      whichever box actually scrolls, so Back is always reachable. */
   body.reading main > :not(.reader){display:none}
-  /* .reader lays out two cards now — the chapter panel and, when a verse is open,
-     the study card as its SIBLING rather than something nested in the reading
-     column. Stacked by default, side by side above 1120px. */
+  /* .reader lays out the chapter panel and, in a pane of 1075px or more, the open
+     verse's study card beside it. In a narrower pane the card sits inside the chapter,
+     under its verse. */
   .reader{margin:8px 0 0;display:flex;flex-direction:column;align-items:center;gap:14px}
   .reader-panel{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);
     width:100%;max-width:720px;margin:0 auto;display:flex;flex-direction:column;
@@ -895,7 +895,9 @@
   button.rnav{font-family:var(--sans);font-size:12.5px;font-weight:300;letter-spacing:.02em;color:var(--muted);
     background:none;border:1px solid var(--line);border-radius:999px;padding:8px 15px;cursor:pointer;white-space:nowrap}
   button.rnav:hover{border-color:var(--accent);color:var(--ink)}
-  .reader-body .rv{margin:10px 0;padding-left:2em;text-indent:-2em;font-weight:300;line-height:1.8}
+  /* scroll-margin: the reader's head is sticky, and a verse scrolled to must clear it. */
+  .reader-body .rv{margin:10px 0;padding-left:2em;text-indent:-2em;font-weight:300;line-height:1.8;
+    scroll-margin-top:76px}
   .reader-body .rvn{font-family:var(--mono);font-size:11px;color:var(--muted-2);font-weight:500;margin-right:10px}
   /* The three highlighted states — the verse you searched for (.target), the verse
      you tapped to open the study card (.studying), and a verse the reader has
@@ -912,7 +914,7 @@
   .reader-body .rv.target,.reader-body .rv.studying,.reader-body .rv.hl{
     padding:11px 14px 11px 2.3em;text-indent:-1.3em;margin:10px 0}
   .reader-body .rv.target{background:var(--target-bg);border-left:2px solid var(--accent);
-    border-radius:0 6px 6px 0;scroll-margin-top:20px}
+    border-radius:0 6px 6px 0}
   .reader-body .rv.target .rvn{color:var(--accent)}
   /* Only advertise the tap when there is actually a study layer behind it —
      openVerse adds .has-study only when this book has one. */
@@ -992,15 +994,11 @@
 
   /* ── the study panel ────────────────────────────────────────────────────────
      Tapping a verse in the reader opens one panel — cross-references, the
-     Hebrew/Greek word breakdown, book context, chapter commentary — as a sibling
-     immediately AFTER that verse's <p class="rv">. There is only ever one panel
-     in the document; opening another verse moves it.
-
-     Sibling-after-the-verse is the whole trick. In normal flow that reads as an
-     expander under the tapped verse, which is what a phone or a narrow Obsidian
-     side pane wants. On a wide pane the grid rule further down lifts the very same
-     element into a sticky right-hand rail without touching the markup, so there is
-     one DOM and one render path for both layouts.
+     Hebrew/Greek word breakdown, book context, chapter commentary. In a phone or a
+     narrow Obsidian side pane it is the sibling immediately AFTER that verse's
+     <p class="rv">, an expander that leaves the verse in view. In a wide pane it is a
+     sticky rail beside the chapter (the grid rule further down). openStudy() and
+     placeStudy() decide which; there is only ever one panel in the document.
 
      Note what is NOT used: position:fixed and viewport units. This page runs inside
      the plugin's iframe, where both resolve against the iframe rather than the
@@ -1008,8 +1006,9 @@
      in flow and is correct in both. */
   .study{width:100%;max-width:720px;margin:0;border:1px solid var(--line);border-radius:var(--radius);
     background:var(--code-bg);overflow:hidden;text-indent:0}
-  /* The card no longer sits next to the verse it belongs to, so it has to say
-     which verse that is — and offer the way back to it. */
+  .reader-body > .study{margin:4px 0 18px}
+  /* Beside the chapter, or scrolled deep into a long card, the verse it belongs to may
+     be out of sight, so the card says which verse that is and offers the way back. */
   .study-ref{display:flex;align-items:center;gap:10px;padding:10px 14px;
     border-bottom:1px solid var(--line);background:var(--panel)}
   .study-ref button{font-family:var(--sans);font-size:12.5px;font-weight:300;letter-spacing:.03em;
@@ -1606,6 +1605,7 @@
     .reader-close{order:2;margin-left:auto}
     .reader-head a.obs{order:3;flex:1 1 100%}   /* its own row, full width */
     .reader-body{padding:16px 16px 24px}
+    .reader-body .rv{scroll-margin-top:100px}   /* the head is two rows here */
     .reader-foot{padding:11px 14px;gap:8px}
     /* Let long book names wrap inside the button rather than overflow the panel. */
     button.rnav{white-space:normal;min-width:0;flex:0 1 auto;padding:8px 12px;text-align:center}
@@ -2725,11 +2725,11 @@ function parseRef(input){
   const book = matchBook(m[1]);
   if (!book) return null;
   let v1 = m[3] ? +m[3] : null, v2 = m[4] ? +m[4] : (m[3] ? +m[3] : null);
+  if (v1 == null && +m[2] > 1 && ONE_CHAPTER.indexOf(book) !== -1)
+    return { book, bi: BOOKS.indexOf(book), ch: 1, v1: +m[2], v2: +m[2] };
   if (v1 != null && v2 < v1) { const t = v1; v1 = v2; v2 = t; }
   return { book, bi: BOOKS.indexOf(book), ch: +m[2], v1, v2 };
 }
-  if (v1 == null && +m[2] > 1 && ONE_CHAPTER.indexOf(book) !== -1)
-    return { book, bi: BOOKS.indexOf(book), ch: 1, v1: +m[2], v2: +m[2] };
 // input is JUST a book name (no chapter)? → its index, else null. "Genesis", "1 John", "Song of Songs".
 function bareBook(input){
   const s = input.trim();
@@ -2776,6 +2776,10 @@ function renderRef(ref){
 }
 
 /* ── keyword search ──────────────────────────────────────────── */
+/* A phone types curly quotes, a keyboard straight ones, and the texts hold either. The
+   query is folded to straight here; escRe() makes its apostrophes match every kind. */
+const foldQuotes = s => s.replace(/[\u2018\u2019\u02bb\u02bc\u2032]/g, "'").replace(/[\u201c-\u201f\u00ab\u00bb\u2033]/g, '"');
+// Words, and "quoted parts" as one term each. A quote not closed yet runs to the end.
 function parseTerms(input){
   const out = [], single = input.trim().length === 1, re = /"([^"]*)(?:"|$)|[^\s"]+/g;
   const q = foldQuotes(input).toLowerCase();
@@ -2801,10 +2805,6 @@ function highlight(escaped, terms){
 }
 /* Relevance = tightest character span that contains every term (smaller = better).
    "born again" as a phrase → span ~6; "Again … borne" far apart → span in the hundreds. */
-/* A phone types curly quotes, a keyboard straight ones, and the texts hold either. The
-   query is folded to straight here; escRe() makes its apostrophes match every kind. */
-const foldQuotes = s => s.replace(/[\u2018\u2019\u02bb\u02bc\u2032]/g, "'").replace(/[\u201c-\u201f\u00ab\u00bb\u2033]/g, '"');
-// Words, and "quoted parts" as one term each. A quote not closed yet runs to the end.
 function proximity(text, terms){
   if (terms.length < 2) return 0;
   const pos = [];
@@ -3271,7 +3271,7 @@ function renderCommentaryIntro(){
    declarations with one name is not an error in JS — the later simply wins — so
    the collision would be silent and this tab would quietly render nothing. */
 function renderCommentarySearch(input){
-  const raw = cmxTokens(input.replace(/^"(.+)"$/, "$1"));
+  const raw = cmxTokens(input);
   if (!raw.length){ $status.textContent = ""; $res.innerHTML = ""; return; }
   lastTerms = raw;
   /* A function word is INDEXED NOWHERE by design, so ANDing it would empty every
@@ -3906,7 +3906,10 @@ async function openVerse(t, bi, ch, v, dir){
   let snap = null;
   if (animate){
     const ob = $reader.querySelector(".reader-body");
-    if (ob) snap = { node: ob.cloneNode(true), scroll: ob.scrollTop };
+    if (ob){
+      snap = { node: ob.cloneNode(true), scroll: ob.scrollTop };
+      snap.node.querySelectorAll(".study").forEach(el => el.remove());   // one card in the document, ever
+    }
   }
   // Split builds: the reader may be the first thing to touch this translation.
   try { await ensureData([t]); }
@@ -4171,9 +4174,28 @@ function studyTabsFor(bi){
   if (STUDY.mp) tabs.push(["mp", "Map"]);
   return tabs;
 }
-function closeStudy(){
-  const el = document.querySelector(".study");
+/* Beside the chapter when the pane is wide enough, under its verse when not. Must match
+   the side-by-side breakpoint in the stylesheet. */
+const studyBeside = window.matchMedia ? matchMedia("(min-width:1075px)") : { matches: false };
+/* Moves the card, never rebuilds it: its note field may be in use, so the field, the
+   cursor and the words stay as they are. */
+function placeStudy(){
+  const panel = $reader.querySelector(".study"), verse = $reader.querySelector(".rv.studying");
+  if (!panel || !verse || _composing) return;       // compositionend calls this again
+  if (studyBeside.matches ? panel.parentNode === $reader : panel.previousElementSibling === verse) return;
+  const a = document.activeElement, held = panel.contains(a) ? a : null;
+  const from = held ? held.selectionStart : null, to = held ? held.selectionEnd : null;
+  if (studyBeside.matches) $reader.appendChild(panel); else verse.after(panel);
+  if (held) held.focus({ preventScroll: true });
+  if (typeof from === "number") held.setSelectionRange(from, to);
+}
+if (studyBeside.addEventListener) studyBeside.addEventListener("change", placeStudy);
+// `toVerse`: the reader dismissed the card, which may have been far taller than the pane.
+function closeStudy(toVerse){
+  const el = document.querySelector(".study"), verse = $reader.querySelector(".rv.studying");
+  const under = el && el.parentNode !== $reader;
   if (el) el.remove();
+  if (toVerse && under && verse) verse.scrollIntoView({ block: "nearest", behavior: "instant" });
   document.querySelectorAll(".reader-body .rv.studying").forEach(p => p.classList.remove("studying"));
   studyAt = null;
 }
@@ -5714,7 +5736,7 @@ function mountNotesTab(box, t, bi, ch, v){
       // so leaving the field never leaves a note unwritten.
       ta.addEventListener("input", () => { typed = true; if (commitNote()) commit(900); });
       ta.addEventListener("compositionstart", () => { _composing = true; });
-      ta.addEventListener("compositionend", () => { _composing = false; commitNote(); commit(900); });
+      ta.addEventListener("compositionend", () => { _composing = false; commitNote(); commit(900); placeStudy(); });
       ta.addEventListener("blur", () => { if (commitNote() || !marksSaved) commit(0); });
     }
   }
@@ -5774,7 +5796,8 @@ function openStudy(t, bi, ch, v, verseEl){
   if (!tabs.length) return;                                  // nothing to show — leave the verse alone
   // Tapping the verse that is already open closes the panel, so the same gesture
   // both opens and dismisses it.
-  if (studyAt && studyAt.bi === bi && studyAt.ch === ch && studyAt.v === v){ closeStudy(); return; }
+  if (studyAt && studyAt.bi === bi && studyAt.ch === ch && studyAt.v === v){ closeStudy(true); return; }
+  const top = verseEl.getBoundingClientRect().top;
   closeStudy();
   if (!tabs.some(([k]) => k === studyTab)) studyTab = tabs[0][0];
   studyAt = { t, bi, ch, v, tab: studyTab };
@@ -5796,21 +5819,25 @@ function openStudy(t, bi, ch, v, verseEl){
       esc(label) + '</button>').join("") +
     '</div><div class="study-body" id="study-body" role="tabpanel" tabindex="0" aria-labelledby="studytab-' +
       studyTab + '"></div>';
-  /* Appended to .reader, so the card is a SIBLING of .reader-panel rather than a
-     child of the reading column. openReader() replaces .reader's innerHTML on every
-     chapter change, so the card cannot outlive the chapter it describes. */
-  $reader.appendChild(panel);
+  /* Beside the chapter it is a child of .reader; under its verse, of the chapter.
+     openReader() replaces both on every chapter change, so the card cannot outlive the
+     chapter it describes. */
+  if (studyBeside.matches) $reader.appendChild(panel); else verseEl.after(panel);
 
   panel.querySelector(".study-back").addEventListener("click", () => {
     verseEl.scrollIntoView({ block: "center", behavior: "instant" });
   });
-  /* Stacked layout puts the card below the whole chapter, which for Psalm 119 is a
-     long way down — bring it into view. Not done in the side-by-side case, where it
-     is already visible and scrolling would only drag the reader away from the verse. */
-  // Must match the side-by-side breakpoint in the stylesheet, or the card scrolls
-  // itself into view in the very layout where it was already visible.
-  const sideBySide = window.matchMedia && matchMedia("(min-width:1075px)").matches;
-  if (!sideBySide) panel.scrollIntoView({ block: "nearest", behavior: "instant" });
+  /* Under the verse, the tapped line must not move: a card that was open above it has
+     just gone, so the page is scrolled by as much as the verse shifted. Then as much of
+     the new card as fits is brought into view, the verse last so that it stays there. */
+  const reveal = () => {
+    panel.scrollIntoView({ block: "nearest", behavior: "instant" });
+    verseEl.scrollIntoView({ block: "nearest", behavior: "instant" });
+  };
+  if (!studyBeside.matches){
+    window.scrollBy({ top: verseEl.getBoundingClientRect().top - top, behavior: "instant" });
+    reveal();
+  }
 
   const box = panel.querySelector(".study-body");
   const studyBtns = Array.from(panel.querySelectorAll('.study-tabs button[role="tab"]'));
@@ -5830,8 +5857,10 @@ function openStudy(t, bi, ch, v, verseEl){
   wireRovingStrip(panel.querySelector(".study-tabs"), () => studyBtns,
     strip => strip.findIndex(b => b.dataset.tab === studyTab),
     pickStudyTab);
-  panel.querySelector(".study-close").addEventListener("click", closeStudy);
-  renderStudyBody(box, studyTab, t, bi, ch, v);
+  panel.querySelector(".study-close").addEventListener("click", () => closeStudy(true));
+  // The card has its height only once its text is in; a reader who has scrolled is left alone.
+  const rendered = renderStudyBody(box, studyTab, t, bi, ch, v), at = window.scrollY;
+  if (!studyBeside.matches) rendered.then(() => { if (panel.isConnected && window.scrollY === at) reveal(); });
 }
 
 /* ── book / chapter / verse selector ─────────────────────────── */
@@ -8674,7 +8703,7 @@ document.addEventListener("keydown", e => {
   //    it closes first and hands focus back to the verse it was opened from
   const studying = document.querySelector(".reader-body .rv.studying");
   if (studyAt && document.querySelector(".study")){
-    closeStudy();
+    closeStudy(true);
     // A verse is a plain <p>; tabindex -1 lets it hold focus without joining the Tab order.
     if (studying){
       if (!studying.hasAttribute("tabindex")) studying.setAttribute("tabindex", "-1");
