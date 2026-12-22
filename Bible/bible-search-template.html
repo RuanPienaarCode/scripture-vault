@@ -6743,9 +6743,9 @@ const AtlasModelsCore = (() => {
     });
     return { E, X: pack.x.map(u => ({ id: u.id, title: u.t, refs: refs(u.r), why: u.y })) };
   }
-  function shown(E, { kinds, era, bi, ch }){
+  function shown(E, { kinds, era, bi, ch, told }){
     const cites = e => e.refs.some(r => r.bi === bi && (ch == null || r.ch === ch)), rank = e => FIRST.indexOf(e.kind) - (e.pic !== e.kind ? 100 : 0);
-    return E.filter(e => (!kinds || kinds.has(e.kind)) && (era == null || e.eras.includes(era)) && (bi == null || cites(e))).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
+    return E.filter(e => (!kinds || kinds.has(e.kind)) && (era == null || e.eras.includes(era)) && (!told || e.refs.some(r => told.some(([b, from, to]) => r.bi === b && r.ch >= from && r.ch <= to))) && (bi == null || cites(e))).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
   }
   const level = s => LEVELS.find(l => s < l.upto);
   /* One fixed order, and only distances between entries count: groups never flicker while the map is dragged. */
@@ -6955,8 +6955,8 @@ const AtlasModels = host => {
 
   /* ── on the map ── */
   function grouped(s){
-    const st = host.state(), l = C.level(s), key = [l.id, s.toFixed(1), st.model, st.era, st.bi, st.ch, st.quiet, on, [...kinds]].join("|");
-    if (memo.key !== key) memo = { key, level: l, list: !on || st.quiet ? [] : C.groups(C.shown(E, { kinds, era: st.era, bi: st.bi, ch: st.ch }), l, s, byId.get(st.model)) };
+    const st = host.state(), l = C.level(s), key = [l.id, s.toFixed(1), st.model, st.era, st.told && st.told.join(), st.bi, st.ch, st.quiet, on, [...kinds]].join("|");
+    if (memo.key !== key) memo = { key, level: l, list: !on || st.quiet ? [] : C.groups(C.shown(E, { kinds, era: st.era, bi: st.bi, ch: st.ch, told: st.told }), l, s, byId.get(st.model)) };
     return memo;
   }
   const samePlace = es => es.every(e => e.p === es[0].p);
@@ -7183,23 +7183,26 @@ const Atlas = (() => {
   };
   // A kingdom keeps its colour from map to map, and neighbours never share one.
   const REALM = {};
-  for (const [c, names] of [["#a87a12", "egypt geshur decapolis lycia illyricum benjamin naphtali"], ["#2f6d9a", "phoenicia syria asher"], ["#b0522b", "ammon nabatea bithynia manasseh"], ["#8f3b2e", "edom italy"], ["#5c6f7a", "hamath"],
-    ["#8a4b7a", "judah herod judea asia issachar reuben"], ["#2b7f78", "israel samaria antipas macedonia crete ephraim"], ["#a83a55", "philistia lydia free abilene cyprus achaia"], ["#4b7a34", "moab philip galatia simeon gad"],
-    ["#7a5fb0", "aram persia seleucid cappadocia thrace"], ["#4c5fa8", "assyria babylon rome dan"], ["#5f7d3a", "media zebulun"]]) for (const n of names.split(" ")) REALM[n] = c;
+  for (const [c, names] of [["#a87a12", "egypt geshur decapolis lycia illyricum benjamin naphtali"], ["#2f6d9a", "phoenicia syria asher greek"], ["#b0522b", "ammon nabatea bithynia manasseh babylonia"], ["#8f3b2e", "edom italy"], ["#5c6f7a", "hamath elam"],
+    ["#8a4b7a", "judah herod judea asia issachar reuben"], ["#2b7f78", "israel samaria antipas macedonia crete ephraim"], ["#a83a55", "philistia lydia free abilene cyprus achaia parthia"], ["#4b7a34", "moab philip galatia simeon gad"],
+    ["#7a5fb0", "aram persia seleucid cappadocia thrace client"], ["#4c5fa8", "assyria babylon rome dan"], ["#5f7d3a", "media zebulun armenia"]]) for (const n of names.split(" ")) REALM[n] = c;
   const spot = (lat, lon) => ({ x: C.px(lon), y: C.py(lat) });
   const LAND = [spot(33.4, 34.2), spot(30.9, 36.3)], BIBLE = [spot(43, 11), spot(28, 49)], WORLD = [spot(62, -125), spot(-36, 150)];
   const EXTENTS = [["The Land", LAND, 9000], ["Bible world", BIBLE, 9000], ["World", WORLD, 9000]];
+  // Where the map opens: the days Jesus was born, with Bethlehem in the middle and all of Herod's kingdom round it.
+  const BIRTH = "herod-great", BIRTHPLACE = [spot(33.25, 34), spot(30.15, 36.4)], atBirth = m => !!m && m.id === BIRTH;
+  const FAR = 3000;                              // below this scale an era is seen with its empires, and they are named as such
   const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)");
   let still = !!(calm && calm.matches);
   const theme = () => document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 
   /* ── what is on screen ── */
-  const S = { door: null, place: null, journey: null, step: null, play: false, book: null, ch: null, measure: [], q: "", cat: "s", all: false, full: false, verses: 24, era: null, eras: false, realm: null, set: null, tribe: null, item: null, here: null, plate: null, model: null, group: null };
+  const S = { door: null, place: null, journey: null, step: null, play: false, book: null, ch: null, measure: [], q: "", cat: "s", all: false, full: false, verses: 24, era: null, start: false, from: null, eras: false, realm: null, set: null, tribe: null, item: null, here: null, plate: null, model: null, group: null };
   const CLEAR = { place: null, journey: null, step: null, play: false, book: null, ch: null, verses: 24, eras: false, realm: null, set: null, tribe: null, item: null, here: null, plate: null, model: null, group: null };   // an era stays on until it is left
   let stood = new Set(), marks = false, modelList = [], modelCanvases = [], wakes = 0, looked = "", modelsRead = false;   // the little models: see readModels
   let ix = null, jr = null, pictures = null;     // the index, the journeys once asked for, the picture markers once given
   let typed = "", asked = "";                    // the words in the page's search box, and those already searched for
-  let root = null, map, cv, cx, keys, sheet, bar, pane, dock, foot, allBtn, eraBar, scaleEl, plateBox, plateImg;
+  let root = null, map, cv, cx, keys, sheet, bar, pane, dock, foot, allBtn, extents, eraBar, scaleEl, plateBox, plateImg;
   let W = 0, H = 0, dpr = 1, narrow = false, opened = false;
 
   /* ── small DOM helpers ── Everything here is built from nodes and textContent, so no
@@ -7258,7 +7261,7 @@ const Atlas = (() => {
   // The part of the map no panel or button covers.
   function insets(){
     const open = !sheet.hidden;
-    const bar = (S.era != null || S.set) && !(open && narrow) ? 48 : 0;
+    const bar = (eraMap() || S.set) && !(open && narrow) ? 48 : 0;
     return { l: 20, r: open && !narrow ? 410 : 60, t: narrow ? (open ? 72 : 118) : 70, b: (narrow ? (open ? H * .52 + 76 : 130) : 130) + bar };
   }
   const fit = (pts, max, ms) => go(C.fit(pts, W, H, insets(), max || 12000), ms);
@@ -7303,7 +7306,18 @@ const Atlas = (() => {
   const lines = l => l.map(([path, ...b]) => ({ path, b, p: null }));
   const realms = { cv: null, cx: null, of: null, base: null, spots: [] };
   let rm = null, rmState = "", roadState = "";
-  const eraMap = () => rm && S.era != null ? rm.maps[S.era] : null;
+  /* The era on screen. The one the map opens in was not the reader's choice, so it steps aside for whatever they
+     open that is not of its days, and is back when that is closed. `start` is on until they choose or leave an era. */
+  const eraMap = () => rm && S.era != null && !(S.start && aside()) ? rm.maps[S.era] : null;
+  let birthSet = null;
+  const placesAtBirth = () => birthSet || (birthSet = C.placesIn(ix, rm.maps[S.era].b));
+  function aside(){
+    if (S.book != null || S.journey != null || S.set || S.door === "measure") return true;
+    const of = rm.maps[S.era].b, has = (b, ch) => of.some(([bi, from, to]) => bi === b && ch >= from && ch <= to), told = id => modelList.some(e => e.id === id && e.r.some(r => has(r[0], r[1])));
+    return S.place != null ? !placesAtBirth().has(S.place) : S.model != null ? !told(S.model) : !!S.group && !S.group.every(told);
+  }
+  // From far out an empire is named across its whole breadth: `w` is where, and in what words.
+  const wide = r => !!r.w && V.s < FAR;
   function useRealms(){
     const m = eraMap();
     if (realms.of === m) return m;
@@ -7328,7 +7342,7 @@ const Atlas = (() => {
       f.p = f.p || new Path2D(f.path);
       c.fillStyle = REALM[q.g] || "#777777"; c.globalAlpha = (q.s === "held at times" || q.s === "debated" ? .24 : .44); c.fill(f.p, "evenodd");
       // Its name goes where the maker put it, or, with that out of sight, somewhere inside what is in sight.
-      let at = spot(q.at[1], q.at[0]);
+      let at = wide(q) ? spot(q.w[1], q.w[0]) : spot(q.at[1], q.at[0]);
       const inside = (X, Y) => c.isPointInPath(f.p, X, Y, "evenodd"), X0 = (w - W) / 2, Y0 = (hh - H) / 2, sx = at.x * s + ox - X0, sy = at.y * s + oy - Y0;
       if (sx < 40 || sy < 60 || sx > W - 40 || sy > H - 60){
         let best = null;
@@ -7366,10 +7380,24 @@ const Atlas = (() => {
     }
     c.globalAlpha = 1; c.lineCap = "butt";
   }
+  // em.json holds the empires as well. rm.json, the older file, stands in where that one is missing or cannot be asked for.
+  const BORDERS = ["em", "rm"].filter(id => STUDY[id]);
+  let realmsRead = Promise.resolve();            // settles, never fails, when the last reading of them ends
   function wantRealms(){
-    if (rm || rmState || !STUDY.rm) return;      // after a failure, only Try again asks again
+    if (rm || rmState || !BORDERS.length) return realmsRead;      // after a failure, only Try again asks again
     rmState = "asked";
-    loadPayload("rm").then(d => { if (d.v !== 1 || !Array.isArray(d.maps)) throw new Error("rm"); rm = d; show(); need(); }).catch(() => { rmState = "failed"; if (S.door === "eras") show(); });
+    const read = ([id, ...rest]) => loadPayload(id).then(d => { if (d.v !== 1 || !Array.isArray(d.maps)) throw new Error(id); return d; }).catch(e => { if (rest.length) return read(rest); throw e; });
+    return realmsRead = read(BORDERS).then(d => { rm = d; if (ix) show(); need(); }).catch(() => { rmState = "failed"; if (S.door === "eras") show(); });
+  }
+  // Where the older file stands in, the newer one may only have been on its way: asked for again at each return to the map.
+  function wantEmpires(){
+    if (!rm || BORDERS.length < 2 || rm === _pcache[BORDERS[0]]) return;
+    loadPayload(BORDERS[0]).then(d => {
+      if (d.v !== 1 || !Array.isArray(d.maps) || rm === d || S.realm != null || S.from || past.length) return;
+      const now = eraMap(), i = now ? d.maps.findIndex(m => m.id === now.id) : null;
+      if (i === -1) return;
+      rm = d; S.era = i; show(); need();
+    }).catch(() => {});
   }
   function wantRoads(){
     if (roadState || !STUDY.rd) return;          // after a failure, only Try again asks again
@@ -7523,11 +7551,12 @@ const Atlas = (() => {
   }
   // Tries right, left, below, above, first clear of the pins and then over one if it must
   // (`keep`: what to stay clear of, strictest first). Returns the box it took, or null when there was no room.
-  function label(s, q, size, off, strong, keep){
+  function label(s, q, size, off, strong, keep, veiled){
     const pal = PALETTE[theme()], font = (strong ? "600 " : "500 ") + size + "px " + SERIF;
     cx.font = font;
     const w = cx.measureText(s).width, up = size * .62;
     const spots = [[q[0] + off, q[1], "left"], [q[0] - off, q[1], "right"], [q[0], q[1] + off + 4, "center"], [q[0], q[1] - off - 4, "center"]];
+    if (veiled) spots.splice(0, 3);                // beside it would be the coast, or across the Jordan
     for (const list of keep || [dots, []]) for (const [x, y, al] of spots){
       const x0 = al === "left" ? x : al === "right" ? x - w : x - w / 2, r = [x0 - 2, y - up, x0 + w + 2, y + up];
       if (!clear(r, list) || !clear(r, taken)) continue;
@@ -7609,7 +7638,7 @@ const Atlas = (() => {
     fit(stops, 14000);
   }
   function drawPlaces(){
-    const pal = PALETTE[theme()], sel = S.place != null ? ix.P[S.place] : null, only = chosen(), within = eraPlaces(), era = eraMap(), told = new Set(), routed = new Set(S.door === "measure" ? S.measure : []), shown = [], cells = new Set(), gap = V.s < 6500 ? 11 : 8;
+    const pal = PALETTE[theme()], sel = S.place != null ? ix.P[S.place] : null, only = chosen(), within = eraPlaces(), era = eraMap(), told = new Set(), veiled = new Set(), routed = new Set(S.door === "measure" ? S.measure : []), shown = [], cells = new Set(), gap = V.s < 6500 ? 11 : 8;
     if (sel){
       const a = at(sel);
       for (const [name, lat, lon] of sel.rivals){
@@ -7640,7 +7669,11 @@ const Atlas = (() => {
         if (clash) continue;
         cells.add(a * 100003 + b);
         // In an era, no dot half behind a model either. It still holds its spot, or a lesser one would step into it.
-        if (era && p.k !== "w" && !stood.has(p.i) && [-7, 0, 7].some(a => [-7, 0, 7].some(b => models.covers(q[0] + a, q[1] + b)))) continue;
+        // Jerusalem, behind Bethlehem's houses, is still named above them where there is room.
+        if (era && p.k !== "w" && !stood.has(p.i) && [-7, 0, 7].some(a => [-7, 0, 7].some(b => models.covers(q[0] + a, q[1] + b)))){
+          if (p.refs.length <= 250 || V.s < FAR) continue;
+          veiled.add(p.i);
+        }
       }
       shown.push([p, q]);
     }
@@ -7654,8 +7687,9 @@ const Atlas = (() => {
       const plan = drawRealmNames(era, true), rest = plan.map(b => b.box);
       for (const [p, q] of shown) if (p.k === "s" && p.refs.length > 250){
         const own = plan.filter(b => b.has(q)).map(b => b.box);
-        first.set(p.i, label(p.n, q, 19, 9, true, [dots.concat(rest), rest, dots.concat(own), own]));
+        first.set(p.i, veiled.has(p.i) ? label(p.n, q, 16, 25, true, [dots.concat(rest), rest, []], true) : label(p.n, q, 19, 9, true, [dots.concat(rest), rest, dots.concat(own), own]));
       }
+      for (let i = shown.length - 1; i >= 0; i--) if (veiled.has(shown[i][0].i) && !first.get(shown[i][0].i)) shown.splice(i, 1);
       drawRealmNames(era);
       // Where a kingdom's name found no room but over a town, the town waits for a closer look.
       const over = named.filter(l => l.realm != null).map(l => l.box);
@@ -7727,29 +7761,31 @@ const Atlas = (() => {
     const pal = PALETTE[theme()], boxes = [];
     const z = V.s / K, inside = (i, X, Y) => { cx.setTransform(z, 0, 0, z, W / 2 - V.x * V.s, H / 2 - V.y * V.s); const on = cx.isPointInPath(realms.base.fills[i].p, X, Y, "evenodd"); cx.setTransform(dpr, 0, 0, dpr, 0, 0); return on; };
     // A name may move to find room, but never out of its own borders, and rather covers a pin than goes missing.
-    const write = (words, q, size, colour, hit) => {
+    const write = (words, q, size, colour, hit, part) => {
       const font = "600 " + size + "px " + SANS, parts = words.split(" "), half = Math.ceil(parts.length / 2), rows = words.length > 13 && parts.length > 1 ? [parts.slice(0, half).join(" "), parts.slice(half).join(" ")] : [words];
       cx.font = font;
       const w = Math.max(...rows.map(t => cx.measureText(t).width)) / 2, hh = rows.length * (size + 3) / 2;
       if (q[0] < 0 || q[0] > W || q[1] < 0 || q[1] > H) return;
-      const at = d => [q[0] + d[0] - w - 2, q[1] + d[1] - hh, q[0] + d[0] + w + 2, q[1] + d[1] + hh], tries = (hit ? SHIFTS : SHIFTS.slice(0, 5)).filter(d => !hit || inside(hit.i, q[0] + d[0], q[1] + d[1]));
+      const at = d => [q[0] + d[0] - w - 2, q[1] + d[1] - hh, q[0] + d[0] + w + 2, q[1] + d[1] + hh], cut = d => at(d)[0] < 0 || at(d)[2] > W,
+        tries = (hit ? SHIFTS : SHIFTS.slice(0, 5)).filter(d => !hit || inside(hit.i, q[0] + d[0], q[1] + d[1])).sort((a, b) => cut(a) - cut(b));      // whole before cut off by the edge
       if (plan){ const d = tries.find(d => free(at(d))); return void boxes.push({ box: at(d || SHIFTS[0]), has: p => !!hit && inside(hit.i, p[0], p[1]) }); }
       const to = tries.find(d => free(at(d))) || hit && tries.find(d => clear(at(d), taken));
       if (!to) return;
       const box = at(to), X = q[0] + to[0], Y = q[1] + to[1];
-      taken.push(box); named.push({ n: words, box, ...(hit && { realm: hit.i, lat: C.latOf((Y - H / 2) / V.s + V.y), lon: C.lonOf((X - W / 2) / V.s + V.x) }) });
+      taken.push(box); named.push({ n: words, box, ...(part && { part }), ...(hit && { realm: hit.i, lat: C.latOf((Y - H / 2) / V.s + V.y), lon: C.lonOf((X - W / 2) / V.s + V.x) }) });
       rows.forEach((t, i) => text(t, X, Y + (i - (rows.length - 1) / 2) * (size + 3), font, colour, pal.halo, "center"));
       if (hit && S.door !== "measure") hits.push({ x: X, y: Y, w, ...hit });
     };
-    if (realms.of === era) realms.spots.forEach(({ i, x, y }) => { const r = era.r[i], o = partOf(r, { x, y }); write(o ? r.o[0] : bare(r.n), at({ x, y }), 14, pal.realm, { kind: "realm", i, ...(o && { o }) }); });
+    if (realms.of === era) realms.spots.forEach(({ i, x, y }) => { const r = era.r[i], o = partOf(r, { x, y }), afar = wide(r) && !o;
+      write(afar ? r.w[2] || bare(r.n) : o ? r.o[0] + " (" + bare(r.n) + ")" : bare(r.n), at({ x, y }), afar ? 17 : 14, pal.realm, { kind: "realm", i, ...(o && { o }) }, o && r.o[0]); });
     if (plan) return boxes;
-    era.l.filter(l => !named.some(q => q.realm != null && q.n === l[0] && era.r[q.realm].o) && !ix.P.some(p => p.k === "s" && p.n === l[0] && eraSet.set.has(p.i))).sort((a, b) => a[3] - b[3]).forEach(([n, lon, lat, rank]) => write(n, at(spot(lat, lon)), rank < 2 ? 14 : 12, pal.region, null));
+    era.l.filter(l => !named.some(q => q.part === l[0]) && !ix.P.some(p => p.k === "s" && p.n === l[0] && eraSet.set.has(p.i))).sort((a, b) => a[3] - b[3]).forEach(([n, lon, lat, rank]) => write(n, at(spot(lat, lon)), rank < 2 ? 14 : 12, pal.region, null));
   }
   let eraSet = { of: null, set: null };
   // The places the era's own passages name, or null with no era on.
   function eraPlaces(){
     const m = eraMap();
-    if (eraSet.of !== m) eraSet = { of: m, set: m && C.placesIn(ix, m.b, m.x) };
+    if (eraSet.of !== m) eraSet = { of: m, set: m && C.placesIn(ix, m.b, (m.x || []).concat(m.h || [])) };
     return eraSet.set;
   }
   // The places a chosen book or chapter names, or null when nothing is chosen.
@@ -7777,12 +7813,12 @@ const Atlas = (() => {
     cx.drawImage(g.cv, W / 2 + (g.x - V.x) * V.s - g.w * k / 2, H / 2 + (g.y - V.y) * V.s - g.h * k / 2, g.w * k, g.h * k);
     hits = []; late = []; dots = []; named = []; taken = covered();
     drawLines(now);
-    const before = taken.length;
+    const before = taken.length, queued = late.length;
     stood = models.stage({ cx, W, H, dpr: modelLook(), s: V.s, at, free: clearOfRealms(), taken, hits, late, pal: { ink: pal.ink, halo: pal.halo, ring: pal.ring, sel: pal.route },
       text(s, x, y, font, ...rest){ text(s, x, y, font, ...rest); if (!font.startsWith("600 12px")) nameKept(s, x, y, rest[2]); } });
     // Far out a model is a mark no bigger than a pin, and counts as one: its place keeps its name, and names may lie over it.
     marks = models.drawn().level === "dot";
-    if (marks) dots.push(...taken.splice(before));
+    if (marks){ dots.push(...taken.splice(before)); late.splice(queued).forEach(f => f()); }
     drawPlaces();
     late.forEach(f => f());
     if (modelList.length && !root.dataset.models) root.dataset.models = "on";
@@ -7804,7 +7840,8 @@ const Atlas = (() => {
   function clearOfRealms(){
     const era = S.journey == null && !(S.set && things()) && eraMap();
     let kept = null;
-    return !era ? free : r => { if (!kept) kept = drawRealmNames(era, true).map(b => b.box); return free(r) && clear(r, kept); };
+    // Where Jesus was born and grew up is what the opening map is for: there the kingdoms' names make way.
+    return !era || atBirth(era) ? free : r => { if (!kept) kept = drawRealmNames(era, true).map(b => b.box); return free(r) && clear(r, kept); };
   }
   const usable = {}; usable.promise = new Promise(r => { usable.done = r; });
   // Where the buttons and the panel lie, so no name is written under them.
@@ -7873,13 +7910,13 @@ const Atlas = (() => {
       // The close button has a strip of its own, so nothing that can be pressed scrolls under it.
       bar = h("div", { class: "at-bar" }), pane = h("div", { class: "at-scroll" }));
     dock = h("nav", { class: "at-card at-dock", "aria-label": "Atlas" }, DOORS.map(([k, name]) => btn("", [icon(k), h("span", {}, name)], () => openDoor(k), { "data-door": k, "aria-pressed": "false" })));
-    allBtn = btn("at-card at-all", "", () => { set({ all: !S.all }, true); });
+    allBtn = btn("at-card at-all", "", everything);
     eraBar = h("div", { class: "at-card at-era", role: "group", "aria-label": "The era shown", hidden: true });
     foot = h("div", { class: "at-foot" }, eraBar, allBtn, dock);
     root = h("div", { class: "atlas" }, map, plateBox = h("div", { class: "at-plate", tabindex: 0, role: "application", hidden: true }, plateImg = h("img", { alt: "", draggable: "false" })),
       h("div", { class: "at-card at-corner" }, scaleEl, h("div", { class: "at-credit" }, "Places: OpenBible.info, CC BY 4.0")),
       h("div", { class: "at-card at-top" }, tool("back", "Back to Bible Search", () => setFull(false)), h("span", { class: "at-title" }, "Atlas")),
-      h("div", { class: "at-card at-extent", role: "group", "aria-label": "How much to show" }, EXTENTS.map(([name, pts, max]) => btn("", name, () => fit(pts, max)))),
+      h("div", { class: "at-card at-extent", role: "group", "aria-label": "How much to show" }, extents = EXTENTS.map(([name, pts, max]) => btn("", name, () => { const m = name === "Bible world" && empires(); fit(m ? frameOf(m.u) : pts, max); }))),
       h("div", { class: "at-card at-cluster", role: "group", "aria-label": "Zoom" }, tool("plus", "Zoom in", () => S.plate != null ? plateZoom(1.7) : zoom(1.7)), tool("minus", "Zoom out", () => S.plate != null ? plateZoom(1 / 1.7) : zoom(1 / 1.7)),
         Object.assign(tool("full", "Full screen", () => setFull(true)), { className: "at-tool at-expand" })),
       foot, sheet);
@@ -7949,7 +7986,7 @@ const Atlas = (() => {
   function size(){
     const r = root.getBoundingClientRect(), w = Math.round(r.width), hh = Math.round(r.height), d = Math.min(window.devicePixelRatio || 1, 2.5);
     if (!w || !hh || w === W && hh === H && d === dpr && cv.width) return;
-    const first = !W;
+    const first = !start;
     W = w; H = hh; dpr = d; narrow = w < 900;         // below this a side panel would leave no room for the buttons
     snug();
     root.classList.toggle("narrow", narrow);
@@ -7958,7 +7995,7 @@ const Atlas = (() => {
     root.classList.toggle("touch", narrow || !!(window.matchMedia && matchMedia("(pointer: coarse)").matches));
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     ground.stale = true;
-    if (first) fit(LAND, 9000, 0);
+    if (first){ if (eraMap()) frameEra(0); else fit(LAND, 9000, 0); start = V; }
     if (S.plate != null) plateFit();
     dirty = false; draw();                       // at once: a resized canvas is blank until it is drawn on
   }
@@ -7985,6 +8022,29 @@ const Atlas = (() => {
     const [mp, bm, mg] = await Promise.all([loadPayload("mp"), loadPayload("bm"), STUDY.mg ? loadPayload("mg").catch(() => null) : null]);
     if (!ix){ ix = C.index(mp, mg, BOOKS); useBase("bm", bm); }
   }
+  /* The first opening of a page is at the birth of Jesus. A thing asked for by name has its own place to go, and
+     without the kingdoms there are no eras: then it is the plain map. After that the map is as it was left. */
+  let begun = false, start = null;               // start: the view it opened on
+  let touched = false;                           // the reader has opened, chosen or closed something
+  const untouched = () => !goal && !touched && (!start || start === V && !fly);
+  function begin(){
+    if (!rm || !untouched()) return;
+    const i = rm.maps.findIndex(atBirth);
+    if (i < 0) return;
+    set({ era: i }, true); S.start = true; touched = false;
+    if (W < 1) start = null;                     // on another tab by now: framed when the map is back
+    else if (start) frameEra(0);
+  }
+  async function prepareStart(){
+    if (begun) return prepare();
+    begun = true;
+    const read = goal ? null : wantRealms();
+    await prepare();
+    if (!read) return;
+    // They are read beside the places and are there with them. A slow disk does not hold up the map: they may follow.
+    await Promise.race([read, new Promise(r => setTimeout(r, 1500))]);
+    if (rm) begin(); else read.then(begin);
+  }
   /* Called by run() for the Maps tab. `stale()` says a newer render has overtaken this one. */
   async function render(input, stale, full){
     if (!root) build();
@@ -7996,8 +8056,9 @@ const Atlas = (() => {
     if (!ix){
       $status.textContent = "Loading the map…";
       try {
-        await prepare();
+        await prepareStart();
       } catch (e){
+        begun = false;                           // the next try opens it afresh
         if (stale()) return;
         setFull(false);
         const why = String((e && e.message) || e);
@@ -8013,6 +8074,7 @@ const Atlas = (() => {
     const typing = input !== typed;
     typed = input;
     if (!S.full) takeWords();
+    if (opened && !typing) wantEmpires();
     if (opened && !(typing && relief.missed)) loadRelief().then(readModels);       // not once a keystroke
     need();
     reach();
@@ -8033,14 +8095,17 @@ const Atlas = (() => {
   }
   /* ── the doors and their panels ── One panel at a time, chosen by S. Every change goes
      through set(); open() is a set() that Back can undo. */
-  const DOORS = [["places", "Places"], ["eras", "Eras"], ["journeys", "Journeys"], ["books", "Books"], ["measure", "Measure"], ["search", "Search"], ["more", "More"]].filter(([k]) => (k !== "journeys" || STUDY.jr) && (k !== "eras" || STUDY.rm));
+  const DOORS = [["places", "Places"], ["eras", "Eras"], ["journeys", "Journeys"], ["books", "Books"], ["measure", "Measure"], ["search", "Search"], ["more", "More"]].filter(([k]) => (k !== "journeys" || STUDY.jr) && (k !== "eras" || STUDY.em || STUDY.rm));
   const SURE = [["Firm", "The sources agree on this line."], ["Approximate", "About right. The exact line is not known."], ["Debated", "Scholars disagree about this line, or it is only inferred."]];
   const statusOf = r => r.s === "own" ? "" : r.s.charAt(0).toUpperCase() + r.s.slice(1);
   const GRADES = [["Secure", "The sources agree on this site."], ["Probable", "The sources lean this way."], ["Proposed", "The sources are divided, or the site is not known."]];
   const KINDS = [["s", "Towns and sites"], ["r", "Lands and peoples"], ["m", "Mountains"], ["w", "Waters"]];
   let past = [];                                 // where Back goes: {s: state, top: scroll, on: the row pressed}
-  const KEEP = ["door", "era", "eras", "realm", "place", "journey", "step", "book", "ch", "q", "cat", "verses", "set", "tribe", "item", "here", "plate", "model", "group"];
+  const KEEP = ["door", "era", "start", "eras", "realm", "place", "journey", "step", "book", "ch", "q", "cat", "verses", "set", "tribe", "item", "here", "plate", "model", "group"];
   function set(patch, quiet){
+    if ("era" in patch) S.start = false;          // chosen, even the same one, or left: no longer the one the map opened in
+    if (patch.era != null) S.all = false, S.from = null;                 // an era shows its own places and no others
+    touched = true;
     Object.assign(S, patch);
     show();
     if (!quiet) frame();
@@ -8087,8 +8152,16 @@ const Atlas = (() => {
   const openJourney = i => open({ door: "journeys", journey: i });
   const openBook = (bi, ch) => open({ door: "books", book: bi, ch: ch || null });
   let framed = null;                             // the view an era was last framed in, to know if it has been moved since
-  const frameEra = () => { const m = eraMap(); if (m){ fit([spot(m.f[0], m.f[1]), spot(m.f[2], m.f[3])], 9000); framed = fly ? fly.b : V; } };
+  const frameOf = f => [spot(f[0], f[1]), spot(f[2], f[3])];
+  const empires = () => { const m = eraMap(); return m && m.u ? m : null; };
+  const frameEra = ms => { const m = eraMap(); if (m){ fit(atBirth(m) ? BIRTHPLACE : frameOf(m.f), 9000, ms); framed = fly ? fly.b : V; } };
   const pickEra = i => S.door === "eras" ? open({ door: "eras", era: i }) : (set({ era: i }, true), frameEra());
+  // Every place of every time, which no one era can hold: it is left, and a second press goes back to it.
+  function everything(){
+    const was = S.from;
+    if (S.all) set({ all: false, from: null, ...(was && S.era == null && was) }, true);
+    else set({ all: true, from: S.era == null ? null : { era: S.era, start: S.start }, era: null, ...(S.door === "eras" && { door: null, realm: null, eras: false }) }, true);
+  }
   function leaveEra(){
     const here = S.door === "eras";
     if (here) past = [];
@@ -8540,7 +8613,7 @@ const Atlas = (() => {
         note("Places, verses and how sure each site is: ", web("https://www.openbible.info/geo/", "OpenBible.info"), ", ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), "."),
         note("Relief: ETOPO 2022, NOAA National Centers for Environmental Information, public domain (CC0)."),
         note("Coasts, lakes, rivers and today’s borders: Natural Earth, public domain."),
-        STUDY.rm && note("Kingdoms and borders: drawn for this map from the Bible’s own town and border lists, Josephus, inscriptions, and the atlases of G. A. Smith (1915) and W. R. Shepherd (1911), both public domain. Far edges of empires: Cliopatria (Seshat Global History Databank), ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), ", changed."),
+        (STUDY.em || STUDY.rm) && note("Kingdoms and borders: drawn for this map from the Bible’s own town and border lists, Josephus, inscriptions, and the atlases of G. A. Smith (1915) and W. R. Shepherd (1911), both public domain. Empires and their far edges: Cliopatria (Seshat Global History Databank), ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), ", changed."),
         STUDY.rd && note("Roman roads: Itiner-e, de Soto, Pazout, Brughmans and others, 2025, ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), ", simplified."),
         STUDY.me && note("Little models: drawn for this map, each tied to its place and verses.")];
     },
@@ -8574,8 +8647,11 @@ const Atlas = (() => {
     },
     tribes(){
       return [head(SETS.tribes.t, SETS.tribes.sub), packs.al ? list(packs.al.map((t, i) => row(t.tribe, t.ref.replace("Joshua ", ""), () => open({ door: "more", set: "tribes", tribe: i })))) : waiting("al"),
-        rm || STUDY.rm ? acts(btn("at-act", "See their borders", () => { const go = () => { const i = rm.maps.findIndex(m => m.id === "tribes"); if (i >= 0) open({ door: "eras", era: i }); }; const here = () => S.door === "more" && S.set === "tribes" && S.tribe == null;      // still waiting for them
-          if (rm) go(); else loadPayload("rm").then(d => { rm = rm || d; if (here()) go(); }, () => { rmState = "failed"; if (here()) open({ door: "eras" }); }); })) : null];
+        BORDERS.length ? acts(btn("at-act", "See their borders", () => { const go = () => { const i = rm.maps.findIndex(m => m.id === "tribes"); if (i >= 0) open({ door: "eras", era: i }); };
+          if (rm) return go();
+          if (rmState === "failed") rmState = "";
+          wantRealms().then(() => { if (S.door !== "more" || S.set !== "tribes" || S.tribe != null) return;      // no longer waiting for them
+            if (rm) go(); else open({ door: "eras" }); }); })) : null];
     },
     tribe(){
       const t = packs.al[S.tribe];
@@ -8604,7 +8680,7 @@ const Atlas = (() => {
     h: (tag, attrs, ...kids) => { const e = h(tag, attrs || {}, ...kids); if (tag === "canvas" && !attrs) modelCanvases.push(e); return e; },
     btn, head, row, sect, note, serif: SERIF, sans: SANS, get still(){ return still; }, need, openPlace, over: c => cv.after(c), hidden: () => S.plate != null || !$reader.hidden,
     // The models step aside for a journey, a measuring line, and the lists and old maps.
-    state: () => ({ model: S.model, group: S.group, era: S.era == null || !rm ? null : rm.maps[S.era].e, bi: S.book, ch: S.ch, quiet: S.journey != null || S.door === "measure" || !!S.set }),
+    state: () => ({ model: S.model, group: S.group, era: eraMap() && eraMap().e, told: atBirth(eraMap()) ? eraMap().b : null, bi: S.book, ch: S.ch, quiet: S.journey != null || S.door === "measure" || !!S.set }),
     open: p => open({ door: S.door || "models", ...p }),
     refresh(){ show(); need(); },
     fly: q => fit([q], q.s),
@@ -8655,6 +8731,7 @@ const Atlas = (() => {
     snug();
     allBtn.textContent = "Show everything";
     allBtn.setAttribute("aria-pressed", String(S.all));
+    extents[1].textContent = empires() ? "Empires" : "Bible world";
     allBtn.hidden = S.book != null || S.journey != null || !!S.set;
     dock.querySelectorAll("button").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.door === S.door)));
     shown = key;
