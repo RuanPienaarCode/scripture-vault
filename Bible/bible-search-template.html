@@ -8289,7 +8289,7 @@ const Atlas = (() => {
       return [head(m.t, m.w),
         same.length > 1 && h("div", { class: "at-seg", role: "group", "aria-label": rm.eras[m.e] }, same.map(i => btn("", rm.maps[i].t.replace(/^Two kingdoms: /, "").replace(/:.*/, ""), () => { set({ era: i }, true); frameEra(); }, { "aria-pressed": String(i === S.era) }))),
         m.n.map(t => h("p", {}, t)),
-        note(m.gap ? "No Bible book is set in these years. The places shown are those named in Ezra to Malachi and in the Gospels." : "The places shown are those named in " + passages(m.b) + "." + (m.x ? " " + m.x.join(" and ") + " is left out: it was long gone, and is named there as history." : "")),
+        note(m.gap ? "No Bible book is set in these years. The places shown are those named in Ezra to Malachi and in the Gospels." : "The places shown are those named in " + passages(m.b) + "." + (m.x ? " " + m.x.join(" and ") + (m.x[1] ? " are left out: they were long gone, and are" : " is left out: it was long gone, and is") + " named there as history." : "")),
         m.rd && STUDY.rd && (roadState === "failed" ? [note("The Roman roads could not be read. They may still be syncing to this device."), acts(btn("at-act", "Try again", () => { roadState = ""; wantRoads(); show(); }))] : note("The brown lines are Roman roads, as known about AD 150. Some were built after this date. Zoom in for the smaller ones.")),
         m.r.length > 0 && [sect("Kingdoms and lands"), list(m.r.map((r, i) => row(r.n, statusOf(r), () => open({ door: "eras", realm: i }), swatch(r.g)))),
           sect("How sure is a border?"), h("div", { class: "at-key-list" }, used.map(c => h("p", {}, h("i", { class: "at-bl b" + c, "aria-hidden": "true" }), h("b", {}, SURE[c][0] + ". "), SURE[c][1])))],
