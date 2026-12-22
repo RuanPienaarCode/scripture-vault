@@ -2534,7 +2534,17 @@ function studyFor(id){
 // Emitted by build-bible-search.js from the folders that actually exist under Bible/.
 const TRANS = __TRANS__;
 const ALIAS = { "ps":"Psalms","psalm":"Psalms","song of solomon":"Song of Songs","sos":"Song of Songs",
-  "jn":"John","mt":"Matthew","mk":"Mark","lk":"Luke","dt":"Deuteronomy","ex":"Exodus" };
+  "jn":"John","mt":"Matthew","mk":"Mark","lk":"Luke","dt":"Deuteronomy","ex":"Exodus",
+  // Only forms the prefix match in matchBook() cannot reach. One it already answers
+  // ("ez" is Ezra) must not be listed here with another book: it would change meaning.
+  "gn":"Genesis","lv":"Leviticus","nm":"Numbers","jdg":"Judges","jb":"Job","pss":"Psalms",
+  "ss":"Song of Songs","cant":"Song of Songs","qoh":"Ecclesiastes","ezk":"Ezekiel","dn":"Daniel",
+  "hb":"Habakkuk","jhn":"John","rm":"Romans","php":"Philippians","tt":"Titus","phm":"Philemon",
+  "phlm":"Philemon","jas":"James","rv":"Revelation","apoc":"Revelation",
+  "1 sm":"1 Samuel","2 sm":"2 Samuel","1 kgs":"1 Kings","2 kgs":"2 Kings",
+  "1 tm":"1 Timothy","2 tm":"2 Timothy","1 pt":"1 Peter","2 pt":"2 Peter" };
+// Books of one chapter: "Jude 5" is verse 5, not a chapter 5 that does not exist.
+const ONE_CHAPTER = ["Obadiah", "Philemon", "2 John", "3 John", "Jude"];
 const lcCache = {};
 
 const $q = document.getElementById("q");
@@ -2695,7 +2705,8 @@ function releaseUnusedTranslations(){
 /* ── reference parsing ───────────────────────────────────────── */
 // resolve a name fragment ("gen", "1 jn", "psalm") to a canonical book name, or null
 function matchBook(name){
-  const raw = norm(name).replace(/^([1-3])(?=[a-z])/, "$1 ");
+  const raw = norm(name).replace(/^([1-3])(?=[a-z])/, "$1 ")
+    .replace(/^(?:(i|first)|(ii|second)|iii|third) (?=[a-z])/, (m, one, two) => one ? "1 " : two ? "2 " : "3 ");
   let book = ALIAS[raw] || BOOKS.find(b => norm(b) === raw) || BOOKS.find(b => norm(b).startsWith(raw));
   if (!book){                                    // numbered-book alias: "1 jn" -> "1 John"
     const nm = raw.match(/^([1-3]) (.+)$/);
@@ -2714,6 +2725,8 @@ function parseRef(input){
   if (v1 != null && v2 < v1) { const t = v1; v1 = v2; v2 = t; }
   return { book, bi: BOOKS.indexOf(book), ch: +m[2], v1, v2 };
 }
+  if (v1 == null && +m[2] > 1 && ONE_CHAPTER.indexOf(book) !== -1)
+    return { book, bi: BOOKS.indexOf(book), ch: 1, v1: +m[2], v2: +m[2] };
 // input is JUST a book name (no chapter)? → its index, else null. "Genesis", "1 John", "Song of Songs".
 function bareBook(input){
   const s = input.trim();
