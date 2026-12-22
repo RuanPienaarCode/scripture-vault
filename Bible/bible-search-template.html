@@ -2681,7 +2681,10 @@ const stripLinks = s => String(s)
   .replace(/\u0007/g, " · ")
   .replace(/^(?:\u0004[2-6]|\u0005[0-9][uo]|\u0006[hd])/gm, "");
 
-function noteName(t, book, ch){ return t === "KJV" ? book + " " + ch : book + " " + ch + " (" + t + ")"; }
+/* One translation's chapter notes are named plainly ("Ruth 1"); the others carry their
+   name ("Ruth 1 (BSB)"). Which one is plain is the vault's own, so the builder says so in
+   STUDY.plain (null when none is). A page from an older builder has no such entry. */
+function noteName(t, book, ch){ return t === (STUDY.plain === undefined ? "KJV" : STUDY.plain) ? book + " " + ch : book + " " + ch + " (" + t + ")"; }
 function obsUrl(t, book, ch, v){
   let file = "Bible/" + t + "/" + book + "/" + noteName(t, book, ch);
   if (v != null) file += "#^" + v;
