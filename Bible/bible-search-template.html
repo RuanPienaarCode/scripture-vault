@@ -2325,7 +2325,7 @@ function dateMarks(){
 /* Discrete edits (a highlight, a bookmark) save at once; typing a note is
    debounced. Both land here, and localStorage is written every time so the last
    good copy survives a vault write that fails. */
-let _saveTimer = null;
+let _saveTimer = null, _saveDone = null;
 function saveMarks(delay, done){
   dateMarks();
   marksSaved = false;
@@ -2337,11 +2337,20 @@ function saveMarks(delay, done){
   clearTimeout(_saveTimer);
   // The caller hears about the write through `done` rather than by awaiting: a
   // debounced save has not happened yet when the keystroke that asked for it
-  // returns, and awaiting here would collapse the debounce into a write per key.
-  _saveTimer = setTimeout(() => { flushMarks().then(err => { if (done) done(err); }); }, delay || 0);
+  // returns, and awaiting here would collapse the debounce into a write per key. It
+  // is kept outside the timer because a file change can save sooner than the timer.
+  if (done) _saveDone = done;
+  _saveTimer = setTimeout(flushMarks, delay || 0);
 }
 async function flushMarks(){
   clearTimeout(_saveTimer);
+  const done = _saveDone;
+  _saveDone = null;
+  const err = await writeMarks();
+  if (done) done(err);
+  return err;
+}
+async function writeMarks(){
   if (marksFrozen) return marksFrozen;
   const host = window.bibleSearchSaveMarks;
   // No bridge is not an error: a standalone build has localStorage and nothing else,
