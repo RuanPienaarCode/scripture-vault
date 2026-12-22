@@ -8,7 +8,7 @@
 // the template supports both shapes.
 const fs = require("fs");
 const path = require("path");
-const crypto = require("crypto");   // only to fingerprint the commentary index's inputs
+const crypto = require("crypto");   // only to fingerprint files
 
 const INLINE = process.argv.includes("--inline");
 const [VAULT, TEMPLATE, OUT] = process.argv.slice(2).filter(a => a !== "--inline");
@@ -472,6 +472,21 @@ console.log(`On This Day: ${OTD_DAYS} calendar days`);
    object the Church History tab parses on first use. */
 const chShapeOk = d => !!(d && Array.isArray(d.eras) && Array.isArray(d.families) &&
   Array.isArray(d.nodes) && d.nodes.length);
+/* Which branches have a note in this vault: { "<branch id>": "<note title>" }. The
+   source names them on its nodes; the shared pack cannot, since other vaults don't have
+   the notes. So a build from the source writes them to the "cn" sidecar (see where the
+   sidecars are written), and a build from the pack, here or in the plugin, reads them
+   back. Same rules as withNoteLinks() in the plugin's main.js. */
+const LINKS_REL = "Bible/search-data/cn.json";
+let sourceLinks = null;   // stays null unless the tree came from the source
+function withNoteLinks(tree, links) {
+  if (!links || typeof links !== "object" || Array.isArray(links)) return tree;
+  const noteOf = n => (Object.prototype.hasOwnProperty.call(links, n.id) ? links[n.id] : null);
+  return { ...tree, nodes: tree.nodes.map(n => {
+    const note = noteOf(n);
+    return note && typeof note === "string" ? { ...n, note } : n;
+  }) };
+}
 function buildChurchHistory() {
   // require() needs an absolute path — a relative one is read as a module name.
   let tree = null;
@@ -479,13 +494,14 @@ function buildChurchHistory() {
   catch {
     // The pack is the same { eras, families, nodes } tree (see readPack above).
     const pack = readPack("data/church-history.json");
-    if (chShapeOk(pack)) return pack;
+    if (chShapeOk(pack)) return withNoteLinks(pack, readPack(LINKS_REL));
     problems.push("neither tools/data/denominations.js nor data/church-history.json found — Church History layer empty");
     return null;
   }
   // A malformed source must degrade the layer, not crash the whole build (the
   // plugin twin does the same) — so CH_NODES's .nodes.length read stays safe.
   if (!chShapeOk(tree)) { problems.push("denominations.js has an unexpected shape — Church History layer empty"); return null; }
+  sourceLinks = Object.fromEntries(tree.nodes.filter(n => n.note).map(n => [n.id, n.note]));
   return tree;
 }
 const CHURCHHISTORY = layerOn("churchhistory") ? buildChurchHistory() : null;
@@ -662,6 +678,14 @@ if (!INLINE) {
     if (fs.existsSync(abPath) && fs.readFileSync(abPath, "utf8") === json) kept++;
     else { fs.writeFileSync(abPath, json); wrote++; }
   } else if (fs.existsSync(abPath)) { fs.unlinkSync(abPath); console.log("removed stale ab.json"); }
+  // The Church History note links, for a build that has only the shared pack.
+  if (sourceLinks) {
+    const p = path.join(VAULT, LINKS_REL), json = JSON.stringify(sourceLinks);
+    if (json === "{}") {
+      if (fs.existsSync(p)) { fs.unlinkSync(p); console.log("removed stale cn.json"); }
+    } else if (fs.existsSync(p) && fs.readFileSync(p, "utf8") === json) kept++;
+    else { fs.writeFileSync(p, json); wrote++; }
+  }
   console.log(`search-data: ${wrote} sidecar${wrote === 1 ? "" : "s"} written, ${kept} unchanged`);
 }
 
@@ -703,7 +727,28 @@ const transList = TRANS.length === 1
   ? `the ${escHtml(TRANS[0])} text in your vault`
   : `all ${TRANS.length} Bible translations in your vault`;
 
+/* Which release's template this is, for the page's last line. The plugin reads that line
+   and calls a page without it older (pageMark() and markOf() in its main.js). A template
+   that is byte for byte the one the installed plugin pins is that release's. Any other
+   gets the version in the plugin's settings, which is what its own rebuild would write.
+   Neither known: no line, rather than a guess. */
+function templateTag(template) {
+  const read = f => {
+    try { return fs.readFileSync(path.join(VAULT, ".obsidian", "plugins", "bible-search", f), "utf8"); }
+    catch { return ""; }
+  };
+  const main = read("main.js");
+  const tag = main.match(/^const VAULT_TAG = "(v\d+\.\d+\.\d+)";/m);
+  const pin = main.match(/^\s*"Bible\/bible-search-template\.html": "([0-9a-f]{64})"/m);
+  if (tag && pin && crypto.createHash("sha256").update(template).digest("hex") === pin[1]) return tag[1];
+  try {
+    const saved = JSON.parse(read("data.json")).templateTag;
+    return /^v\d+\.\d+\.\d+$/.test(saved) ? saved : null;
+  } catch { return null; }
+}
+
 let html = fs.readFileSync(TEMPLATE, "utf8");
+const TEMPLATE_TAG = templateTag(html);
 html = html.replace("__DATA_SCRIPTS__", () => dataScripts)
            .replace("__BOOKS__", () => enc(books))
            .replace("__TRANS__", () => enc(JSON.stringify(TRANS)))
@@ -721,6 +766,7 @@ html = html.replace("__DATA_SCRIPTS__", () => dataScripts)
              ? "Self-contained — works offline, no network."
              : "Works offline inside Obsidian — verse text loads from the vault, so this file needs the Bible Search plugin."))
            .replace("__GENERATED__", () => generated);
+if (TEMPLATE_TAG) html += `\n<!-- bible-search-template ${TEMPLATE_TAG} -->\n`;
 
 /* Only write when the content actually changed. The file is ~20 MB and lives in an
    iCloud-synced vault: rewriting it byte-identical still costs a full re-sync to

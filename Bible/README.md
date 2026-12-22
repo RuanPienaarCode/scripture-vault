@@ -140,3 +140,11 @@ its tab hides. `Teaching/` → Articles, `Topics/` → Topics, `FAQ/` → FAQ,
 `Bible History/` → History, and the `data/*.json` packs → the On This Day calendar
 and the Church History tree. So a vault with only translations and `Teaching/` builds
 a Bible-and-Articles page, and the other tabs simply do not appear.
+
+### Linking a Church History branch to a note of yours
+
+`Bible/search-data/cn.json` names the note a branch links to, by branch id and note
+title: `{ "nicene": "My note on Nicaea" }`. Both builders read it, so the links survive
+an Update. The shared pack never carries them. A vault with its own
+`tools/data/denominations.js` puts a `note` on the branch there instead: the default
+(split) Node build then writes this file from it, replacing what was in it.
