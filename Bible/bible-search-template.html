@@ -2103,7 +2103,15 @@ function loadPayload(id){
 
    Shape, and it is hand-editable on purpose — this is the reader's own file:
      { v:1, sets:[{id,name,color}], hl:{verseKey:setId}, bm:{verseKey:1},
-       nt:{verseKey:{t:text,m:epochMs}} }                                      */
+       nt:{verseKey:{t:text,m:epochMs}},
+       changed:{hl:{verseKey:epochMs},bm:{…},nt:{…},sets:{setId:epochMs}} }
+   `changed` says when an entry last changed, INCLUDING when it was removed; a note
+   carries its own time, so only a removed note is listed there, with the time that
+   note had. It may be left out by hand.
+
+   Other panes and other devices write the same file. So this page never replaces
+   it: it hands over its copy, every change dated, the plugin merges that into the
+   file as it is at that moment, and the page shows the result.                  */
 const MARKS_LS = "bs-marks";
 // One verse's note. The file as a whole is not capped here — MARKS_MAX below is
 // what the bridge will accept, and it is a guard against a runaway, not a target.
@@ -2122,8 +2130,22 @@ const HL_PALETTE = [
 const DEFAULT_SETS = () => HL_PALETTE.slice(0, 5).map(([name, color], i) => ({ id: "s" + (i + 1), name, color }));
 const HEX_RE = /^#[0-9a-f]{6}$/i;
 const VKEY_RE = /^[0-9]{1,9}$/;
+const TIME_MAX = 8.64e15;
 
-let MARKS = { v: 1, sets: DEFAULT_SETS(), hl: {}, bm: {}, nt: {} };
+let MARKS = { v: 1, sets: DEFAULT_SETS(), hl: {}, bm: {}, nt: {}, changed: { hl: {}, bm: {}, nt: {}, sets: {} } };
+// MARKS as it was when its changes were last dated (see dateMarks)
+let _dated = JSON.parse(JSON.stringify(MARKS));
+// goes up with every change, so a save can tell whether anything changed under it
+let _marksRev = 0;
+// verseKey → the note that unsaved words started from ({t, m}, or null for none)
+let _noteFrom = {};
+// what this page only started with, never a change: the device's own copy, and the
+// colours shown because the file had none or an unusable one
+let _marksSeed = null, _localSeed = null;
+// the open Notes tab's way of taking in marks from elsewhere
+let _marksBox = null;
+// an input method is mid-word in the note field, which must not be touched
+let _composing = false;
 // false while an edit is waiting on its write
 let marksSaved = true;
 // set to a reason when saving would risk clobbering the vault
@@ -2136,22 +2158,28 @@ let marksFrozen = null;
 let marksFromHost = false;
 
 /* Anything that reaches here has been on disk, where a hand (or a half-finished
-   sync) can have been at it. Validate every field and drop what doesn't fit rather
-   than trusting the file: a stray key that isn't a verse would paint nothing and
-   sit in the file forever, and a set id nothing points at would leave verses
-   highlighted in a colour that no longer exists. */
+   sync) can have been at it. Every field is validated, and what cannot be shown is
+   left out HERE; it stays in the file, because a save merges and never replaces. A
+   colour that cannot be read is shown as one that can, so the verses wearing it
+   keep a highlight. */
 function normalizeMarks(raw){
-  const out = { v: 1, sets: [], hl: {}, bm: {}, nt: {} };
+  const out = { v: 1, sets: [], hl: {}, bm: {}, nt: {}, changed: { hl: {}, bm: {}, nt: {}, sets: {} } };
   if (!raw || typeof raw !== "object") { out.sets = DEFAULT_SETS(); return out; }
+  const time = v => Number.isInteger(v) && v >= 0 && v <= 8.64e15 ? v : 0;
+  for (const kind of Object.keys(out.changed)){
+    const times = raw.changed && raw.changed[kind];
+    if (!times || typeof times !== "object") continue;
+    for (const k of Object.keys(times)) if (kind === "sets" || VKEY_RE.test(k)) out.changed[kind][k] = time(times[k]);
+  }
   const seen = new Set();
   for (const s of (Array.isArray(raw.sets) ? raw.sets : [])){
     if (!s || typeof s.id !== "string" || !s.id || seen.has(s.id)) continue;
-    if (!HEX_RE.test(String(s.color || ""))) continue;
+    const color = HEX_RE.test(String(s.color || "")) ? String(s.color) : HL_PALETTE[out.sets.length % HL_PALETTE.length][1];
     seen.add(s.id);
-    out.sets.push({ id: s.id, name: String(s.name || "Highlight").slice(0, 40), color: String(s.color).toLowerCase() });
+    out.sets.push({ id: s.id, name: String(s.name || "Highlight").slice(0, 40), color: color.toLowerCase() });
   }
   // A file with no usable sets still has to be able to make a highlight.
-  if (!out.sets.length) out.sets = DEFAULT_SETS();
+  if (!out.sets.length){ out.sets = DEFAULT_SETS(); out.sets.forEach(s => seen.add(s.id)); }
   if (raw.hl && typeof raw.hl === "object"){
     for (const k of Object.keys(raw.hl)) if (VKEY_RE.test(k) && seen.has(raw.hl[k])) out.hl[k] = raw.hl[k];
   }
@@ -2166,7 +2194,11 @@ function normalizeMarks(raw){
       // type when editing this file by hand, and refusing it would silently eat a note.
       const text = typeof n === "string" ? n : (n && typeof n.t === "string" ? n.t : "");
       if (!text.trim()) continue;
-      out.nt[k] = { t: text.slice(0, NOTE_MAX), m: (n && +n.m) || 0 };
+      // Never cut: a note longer than the field allows was made elsewhere, and the
+      // rest of it is not this page's to drop. A note listed as removed as well was
+      // put back by hand, so it is the later of the two.
+      const gone = out.changed.nt[k];
+      out.nt[k] = { t: text, m: Math.max(time(n && n.m), gone === undefined ? 0 : gone + 1) };
     }
   }
   return out;
@@ -2189,25 +2221,63 @@ function writeLocalMarks(){
   try { localStorage.setItem(MARKS_LS, JSON.stringify(MARKS)); } catch (e){ /* full or blocked — the vault is the store */ }
 }
 
+/* Show what was read. `local` is the device's own copy, which is only a place to
+   start: every vault on the device shares it, so it is not evidence of a change, and
+   the times in it are left behind. */
+function takeMarks(raw, local){
+  if (local && raw) raw = Object.assign({}, raw, { changed: null });
+  MARKS = normalizeMarks(raw);
+  if (local) _marksSeed = _localSeed = JSON.parse(JSON.stringify(MARKS));
+  else {
+    const inFile = new Map((Array.isArray(raw.sets) ? raw.sets : []).map(s => [s && s.id, s]));
+    const same = s => { const f = inFile.get(s.id); return f && String(f.color || "").toLowerCase() === s.color; };
+    const shown = MARKS.sets.filter(s => !same(s)).map(s => Object.assign({}, s));
+    _marksSeed = Object.assign({}, _localSeed,
+      { sets: shown.concat((_localSeed && _localSeed.sets) || []), changed: { sets: Object.assign({}, MARKS.changed.sets) } });
+  }
+  _dated = JSON.parse(JSON.stringify(MARKS));
+}
+/* Everything on screen that shows a mark. My Highlights and Bookmarks render from
+   MARKS and nothing else, so they are run again; every other tab renders from a
+   payload and is unaffected. */
+function showMarks(){
+  repaintMarks();
+  if (_marksBox) _marksBox();
+  if (MARKS_TAB[source]) run();
+}
+
 /* Load order: the vault if the plugin is there, otherwise whatever localStorage
    kept. A vault with no marks.json yet falls through to localStorage too, which
    is what carries marks made before the file existed into it on the first save.
 
    A vault read that FAILS is different from one that finds nothing, and is the
    one case where saving is frozen: overwriting a file we could not read is how
-   a year of highlights disappears. The reader is told, and told what to do. */
+   a year of highlights disappears. The reader is told, and told what to do. What
+   they mark meanwhile is kept, and saved when the file can be read again. */
 async function loadMarks(){
   let raw = null;
   const host = window.bibleSearchLoadMarks;
   if (host){
     try {
       const txt = await host();
-      if (txt) raw = JSON.parse(txt);
+      if (txt !== null && txt !== undefined){
+        raw = JSON.parse(txt);
+        if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new Error("it does not hold marks");
+      }
       marksFromHost = true;
+      marksFrozen = null;
     } catch (e){
+      raw = null;
       marksFrozen = "Your marks file couldn’t be read (" + ((e && e.message) || e) +
         "), so nothing new will be saved until it can. Reopen this view once the vault has finished syncing.";
     }
+  }
+  // Changes made before the file could be read: merge them in rather than drop them.
+  const save = window.bibleSearchSaveMarks;
+  if (!marksSaved && marksFromHost && save && save.merges){
+    if (!marksFrozen) await flushMarks();
+    showMarks();
+    return;
   }
   /* localStorage answers in both remaining cases, and they are not the same case.
      A vault with no marks.json yet is a FIRST RUN: whatever is here is adopted and
@@ -2216,29 +2286,53 @@ async function loadMarks(){
      shown, because a reader who has highlighted a hundred verses should see them
      rather than an empty page, but nothing will be written anywhere until the file
      can be read again. */
-  if (raw === null) raw = readLocalMarks();
-  MARKS = normalizeMarks(raw);
-  repaintMarks();
-  /* This read is deliberately not awaited at boot (see the call at the bottom), so
-     a reader can be standing in My Highlights or Bookmarks when it lands — and
-     those two tabs render from MARKS and nothing else. Re-run so they fill in
-     rather than sitting on the "nothing marked yet" they were true about a moment
-     ago. Every other tab renders from a payload and is unaffected. */
-  if (MARKS_TAB[source]) run();
+  const local = raw === null;
+  if (!local || marksSaved) takeMarks(local ? readLocalMarks() : raw, local);
+  showMarks();
 }
 /* The plugin calls this once its bridge is wired (see marksFromHost). */
 window.bibleSearchHostReady = () => loadMarks();
+/* The plugin calls this when marks.json changes on disk: another pane or another
+   device. Saving is also how the page catches up, since a save returns the merge. */
+window.bibleSearchMarksChanged = () => (marksFrozen || !marksFromHost ? loadMarks() : flushMarks());
+
+/* Date what changed since the last call. Every edit comes through saveMarks(), so
+   the time is when the reader did it, not when the write got through: a save that
+   fails and is tried again must not outrank what another device did in between.
+   One more than the entry's own time at least, so a change made after seeing
+   another always counts as later, whatever the two clocks say. */
+function dateMarks(){
+  const was = _dated, ch = MARKS.changed, now = Date.now();
+  const after = m => Math.min(TIME_MAX, Math.max(now, (m === undefined ? -1 : m) + 1));
+  const byId = sets => { const o = {}; sets.forEach(s => { o[s.id] = s.name + "\n" + s.color; }); return o; };
+  let edited = false;
+  for (const [kind, a, b] of [["hl", was.hl, MARKS.hl], ["bm", was.bm, MARKS.bm], ["sets", byId(was.sets), byId(MARKS.sets)]]){
+    for (const k of Object.keys(Object.assign({}, a, b))) if (a[k] !== b[k]){ ch[kind][k] = after(ch[kind][k]); edited = true; }
+  }
+  for (const k of Object.keys(Object.assign({}, was.nt, MARKS.nt))){
+    const a = was.nt[k], b = MARKS.nt[k];
+    if (a && b && a.t === b.t) continue;
+    edited = true;
+    if (!(k in _noteFrom)) _noteFrom[k] = a || null;
+    if (b) b.m = Math.max(after(a && a.m), after(ch.nt[k]));
+    // The time of the note this page knew, not of the removal: words written
+    // elsewhere since then are newer, and stay.
+    else if (_noteFrom[k]) ch.nt[k] = _noteFrom[k].m;
+  }
+  if (edited){ _marksRev++; _dated = JSON.parse(JSON.stringify(MARKS)); }
+}
 
 /* Discrete edits (a highlight, a bookmark) save at once; typing a note is
    debounced. Both land here, and localStorage is written every time so the last
    good copy survives a vault write that fails. */
 let _saveTimer = null;
 function saveMarks(delay, done){
+  dateMarks();
+  marksSaved = false;
   // Frozen means frozen everywhere. Mirroring to localStorage while the vault is
   // unreadable would overwrite the last good copy with whatever is on screen —
   // and what is on screen, in that state, is the local copy itself.
   if (marksFrozen){ if (done) done(marksFrozen); return; }
-  marksSaved = false;
   writeLocalMarks();
   clearTimeout(_saveTimer);
   // The caller hears about the write through `done` rather than by awaiting: a
@@ -2258,8 +2352,25 @@ async function flushMarks(){
   if (!marksFromHost) return null;
   const json = JSON.stringify(MARKS);
   if (json.length > MARKS_MAX) return "Your marks file has grown past what can be saved.";
-  try { await host(json); marksSaved = true; return null; }
-  catch (e){ return "Couldn’t save to the vault: " + ((e && e.message) || e); }
+  const rev = _marksRev, from = _noteFrom;
+  // Words typed while this save is on its way start from what it carries.
+  _noteFrom = {};
+  let text;
+  try { text = await host(json, JSON.stringify({ nt: from, seed: _marksSeed })); }
+  catch (e){
+    _noteFrom = Object.assign(_noteFrom, from);
+    for (const k of Object.keys(from)) if (from[k] && !MARKS.nt[k]) MARKS.changed.nt[k] = from[k].m;
+    return "Couldn’t save to the vault: " + ((e && e.message) || e);
+  }
+  // Changed meanwhile: this page's copy stands, and the save already on its way
+  // merges it again. A plugin from before merging returns nothing.
+  if (rev !== _marksRev) return null;
+  marksSaved = true;
+  if (typeof text !== "string" || _composing) return null;
+  const shown = JSON.stringify(MARKS);
+  takeMarks(JSON.parse(text), false);
+  if (JSON.stringify(MARKS) !== shown){ writeLocalMarks(); showMarks(); }
+  return null;
 }
 /* The view can be closed mid-debounce, and Obsidian does not reliably fire
    beforeunload for a leaf. pagehide covers the page going away; visibilitychange
@@ -5248,6 +5359,7 @@ function mountNotesTab(box, t, bi, ch, v){
   const ref = BOOKS[bi] + " " + ch + ":" + v;
   let editing = null;        // null = editor closed, else { id:setId|null, name, color }
   let confirmDel = false;    // Delete asks once before it takes verses' colour away
+  let typed = false;         // the reader has typed in the note field since it was filled
 
   // The verse in the chapter behind the panel, so a toggle repaints one paragraph
   // rather than the chapter. Looked up per call: the reader can page underneath.
@@ -5334,6 +5446,8 @@ function mountNotesTab(box, t, bi, ch, v){
     saveMarks(delay, err => say(err || ok || "Saved", !!err));
   };
 
+  const setsShown = () => JSON.stringify(MARKS.sets);
+  let shownSets = "";
   const swatchRow = () =>
     MARKS.sets.map(s =>
       '<button class="pill mk-sw" data-set="' + esc(s.id) + '" style="--sw:' + esc(s.color) + '"' +
@@ -5363,11 +5477,16 @@ function mountNotesTab(box, t, bi, ch, v){
       '<button class="pill mk-plain mk-close">Close</button></div></div>';
   };
 
+  // A note already longer than the field allows is kept whole.
+  const noteRoom = note => Math.max(NOTE_MAX, note ? note.t.length : 0);
+
   function draw(){
     const note = MARKS.nt[key];
+    typed = _composing = false;
+    shownSets = setsShown();
     box.innerHTML =
       '<span class="mk-lab">Highlight</span>' +
-      '<div class="mk-row" role="group" aria-label="Highlight this verse">' + swatchRow() + '</div>' +
+      '<div class="mk-row mk-pick" role="group" aria-label="Highlight this verse">' + swatchRow() + '</div>' +
       '<div class="mk-row" style="margin-top:8px">' +
         '<button class="pill mk-plain mk-bm" aria-pressed="' + !!MARKS.bm[key] + '">🔖 Bookmark</button>' +
         '<button class="pill mk-plain mk-copy">⧉ Copy verse</button>' +
@@ -5377,7 +5496,7 @@ function mountNotesTab(box, t, bi, ch, v){
       '<textarea class="mk-share" readonly aria-label="Verse to copy" hidden></textarea>' +
       editorHtml() +
       '<label class="mk-lab" for="mkNote">Your note on ' + esc(ref) + '</label>' +
-      '<textarea class="mk-note" id="mkNote" spellcheck="true" maxlength="' + NOTE_MAX + '" ' +
+      '<textarea class="mk-note" id="mkNote" spellcheck="true" maxlength="' + noteRoom(note) + '" ' +
         'placeholder="What this verse says to you…">' + esc(note ? note.t : "") + '</textarea>' +
       '<p class="mk-said" role="status"></p>';
     wire();
@@ -5388,28 +5507,66 @@ function mountNotesTab(box, t, bi, ch, v){
   // written into MARKS before anything can replace it.
   function commitNote(){
     const ta = box.querySelector(".mk-note");
-    if (!ta) return false;
+    // Only what the reader typed is theirs to save. A field they have not touched may
+    // simply be behind the file, and must not save, or empty, a note.
+    if (!ta || !typed) return false;
     const text = ta.value.trim();
     const had = MARKS.nt[key] ? MARKS.nt[key].t : "";
     if (text === had) return false;
-    if (text) MARKS.nt[key] = { t: text.slice(0, NOTE_MAX), m: Date.now() };
+    if (text) MARKS.nt[key] = { t: text, m: 0 };   // dated by saveMarks()
     else delete MARKS.nt[key];
     paint();
     return true;
   }
 
-  function wire(){
+  /* Marks came in from another pane or device while this tab is open. In place, for
+     the reason given above: the note field may be in use. By the time this runs the
+     words typed so far are in the merge, so what arrives either follows them or, in
+     a field nobody is typing in, replaces what was there. */
+  function refresh(){
+    const ta = box.querySelector(".mk-note");
+    if (!ta || !box.isConnected) return;
+    if (shownSets !== setsShown()){
+      const row = box.querySelector(".mk-pick");
+      const at = row.contains(document.activeElement) ? document.activeElement.dataset.set : null;
+      shownSets = setsShown();
+      row.innerHTML = swatchRow();
+      wireSwatches();
+      const again = at === null ? null : [...row.children].find(b => b.dataset.set === at);
+      if (again) again.focus();
+    }
+    pressSwatches();
+    box.querySelector(".mk-bm").setAttribute("aria-pressed", String(!!MARKS.bm[key]));
+    const note = MARKS.nt[key], text = note ? note.t : "", have = ta.value.trim();
+    if (text.trim() !== have){
+      const busy = document.activeElement === ta, from = ta.selectionStart, to = ta.selectionEnd;
+      ta.maxLength = noteRoom(note);
+      ta.value = have && text.startsWith(have) ? ta.value + text.slice(have.length) : text;
+      if (busy) ta.setSelectionRange(from, to);
+    }
+    typed = false;
+    const said = box.querySelector(".mk-said");
+    if (marksFrozen) say(marksFrozen, true);
+    else if (said.classList.contains("bad")) say("");
+  }
+  const pressSwatches = () => box.querySelectorAll(".mk-row [data-set]").forEach(o =>
+    o.setAttribute("aria-pressed", String(o.dataset.set ? MARKS.hl[key] === o.dataset.set : !MARKS.hl[key])));
+
+  function wireSwatches(){
     box.querySelectorAll(".mk-row [data-set]").forEach(b => b.addEventListener("click", () => {
       const id = b.dataset.set;
       // Clicking the set a verse already carries clears it, so one gesture both
       // paints and unpaints — the same rule the verse tap follows for the panel.
       if (!id || MARKS.hl[key] === id) delete MARKS.hl[key];
       else MARKS.hl[key] = id;
-      box.querySelectorAll(".mk-row [data-set]").forEach(o =>
-        o.setAttribute("aria-pressed", String(o.dataset.set ? MARKS.hl[key] === o.dataset.set : !MARKS.hl[key])));
+      pressSwatches();
       paint();
       commit(0);
     }));
+  }
+
+  function wire(){
+    wireSwatches();
     const bm = box.querySelector(".mk-bm");
     if (bm) bm.addEventListener("click", () => {
       if (MARKS.bm[key]) delete MARKS.bm[key]; else MARKS.bm[key] = 1;
@@ -5473,12 +5630,10 @@ function mountNotesTab(box, t, bi, ch, v){
       if (editing.id){
         const s = markSet(editing.id);
         if (s){ s.name = name; s.color = editing.color; }
+        else MARKS.sets.push({ id: editing.id, name, color: editing.color });   // removed elsewhere meanwhile
       } else {
-        // ids must not collide with one another OR with an id a deleted set left
-        // behind in an older copy of the file, so they count past the highest in use.
-        let n = 1;
-        while (MARKS.sets.some(s => s.id === "s" + n)) n++;
-        const id = "s" + n;
+        // Not the next free number: two devices would both pick it, for two colours.
+        const id = "s" + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
         MARKS.sets.push({ id, name, color: editing.color });
         MARKS.hl[key] = id;             // a set made here is meant for the verse in hand
         paint();
@@ -5516,11 +5671,14 @@ function mountNotesTab(box, t, bi, ch, v){
       // Typing is the one thing that must not write per keystroke — a note is
       // written a sentence at a time, and the vault is a file. Blur flushes it,
       // so leaving the field never leaves a note unwritten.
-      ta.addEventListener("input", () => { if (commitNote()) commit(900); });
+      ta.addEventListener("input", () => { typed = true; if (commitNote()) commit(900); });
+      ta.addEventListener("compositionstart", () => { _composing = true; });
+      ta.addEventListener("compositionend", () => { _composing = false; commitNote(); commit(900); });
       ta.addEventListener("blur", () => { if (commitNote() || !marksSaved) commit(0); });
     }
   }
 
+  _marksBox = refresh;
   draw();
 }
 
