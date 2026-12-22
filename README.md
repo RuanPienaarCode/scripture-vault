@@ -26,8 +26,8 @@ community plugins → follow the setup wizard. No terminal needed.
 The wizard asks two questions:
 
 - **Where does the search page live?** Default: `Bible Search.html` at the vault root.
-- **Which translations?** KJV and BSB by default, WEB optional. All public domain, from
-  [bible.helloao.org](https://bible.helloao.org).
+- **Which translations?** KJV and BSB by default, WEB optional. All public domain
+  (the KJV except in the UK), from [bible.helloao.org](https://bible.helloao.org).
 
 A few minutes per translation, then it builds and opens. Click the book icon in the
 ribbon any time.
@@ -74,8 +74,8 @@ which remains in the tree.
 
 ## Licensing
 
-**Bible text.** Public domain only — **KJV**, **BSB** (public domain since 2023), and
-**WEB**. Modern copyrighted translations (ESV, NLT, AMP…) licence *passage* quotation,
+**Bible text.** Public domain only — **KJV** (except in the UK, where Crown letters
+patent still control printing), **BSB** (public domain since 2023), and **WEB**. Modern copyrighted translations (ESV, NLT, AMP…) licence *passage* quotation,
 not whole-Bible storage, so they aren't offered and their text isn't in this repo. Hold
 the rights to one? `Bible/README.md` shows the exact file format to feed it in.
 
@@ -98,5 +98,5 @@ Free, and staying that way. If you would like to say thanks:
 ## Credits
 
 - Bible text: [bible.helloao.org](https://bible.helloao.org) (Free Use Bible API)
-- Cross-references: [openbible.info](https://www.openbible.info/labs/cross-references/) (CC-BY) · Commentary: [CCEL](https://www.ccel.org/) · Lexical data: [openscriptures](https://github.com/openscriptures)
+- Cross-references: [openbible.info](https://www.openbible.info/labs/cross-references/) (CC-BY) · Commentary: [CCEL](https://www.ccel.org/) · Dictionary: Strong's Hebrew and Greek dictionaries (public domain), digital text from [Open Scriptures](https://github.com/openscriptures/strongs)
 - Place coordinates: [openbible.info Bible Geocoding Data](https://github.com/openbibleinfo/Bible-Geocoding-Data) (CC-BY 4.0) · Coastlines, lakes and rivers: [Natural Earth](https://www.naturalearthdata.com/) (public domain)

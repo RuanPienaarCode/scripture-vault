@@ -14,8 +14,9 @@ node tools/import-bible.js . KJV --api eng_kjv --anchor
 
 Every command takes the **vault root** as its first argument (`.` when run from the
 vault) and is idempotent. Only import what you may legally store: **KJV, BSB and WEB
-are public domain**. ESV/NLT/AMP are not — their APIs licence single passages, not
-whole-Bible copies.
+are public domain** (the KJV except in the UK, where Crown letters patent still control
+printing). ESV/NLT/AMP are not — their APIs licence single passages, not whole-Bible
+copies.
 
 One translation is the **anchor**: it uses unsuffixed chapter files (`Ruth 1.md`) and
 owns the bare `Ruth 1` stem that everything links to. Keep it the KJV.

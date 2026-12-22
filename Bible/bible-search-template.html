@@ -3134,6 +3134,8 @@ function openWord(i){
     body += '<a class="lexstudy" href="' + noteUrl(a) + '" data-open="note" data-coll="words" data-i="' + si + '">' +
       '<strong>Word study →</strong> ' + esc(a[0]) + ' — every verse it appears in.</a>';
   }
+  body += '<p class="study-src">Strong\'s Hebrew and Greek dictionaries, public domain. ' +
+    'Digital text from <a href="https://github.com/openscriptures/strongs" target="_blank" rel="noopener">Open Scriptures</a>.</p>';
   const followed = !$reader.hidden;
   openReader(head, body, "article word");
   if (followed){
@@ -5984,12 +5986,12 @@ const TIMELINE = [
       see: ["Bible History/Sources/Latin Vulgate"] },
     { when: "1456", title: "Gutenberg's press", where: [49.9929, 8.2473, "Mainz"], note: "The printing press makes the Bible widely reproducible for the first time.",
       see: ["Bible History/Sources/Complutensian Polyglot"] },
-    { when: "1516", title: "Erasmus' Greek New Testament", where: [47.5596, 7.5886, "Basel"], note: "The Greek text is printed for the first time — and every Reformation translation, Luther's and Tyndale's included, works straight from it.",
+    { when: "1516", title: "Erasmus' Greek New Testament", where: [47.5596, 7.5886, "Basel"], note: "The first Greek New Testament to be published; one printed in Spain in 1514 came out later. Luther and Tyndale both translate from later editions of Erasmus' text.",
       see: ["Bible History/Sources/Critical Texts & Modern Translations", "Bible History/Sources/Complutensian Polyglot"] },
     { when: "1517", title: "Luther's 95 Theses", where: [51.8667, 12.65, "Wittenberg"], note: "The Reformation begins, recovering salvation by grace through faith and the Bible in the language of the people.",
       see: ["Bible History/People/Martin Luther", "Bible History/Events/Protestant Reformation", "Bible History/Events/Indulgences & Purgatory"],
       refs: ["Romans 1:16-17"] },
-    { when: "1518", title: "Cajetan confronts Luther", where: [48.3705, 10.8978, "Augsburg"], note: "Rome sends its sharpest theologian to argue Luther down — and Cajetan turns out to agree with him that the disputed books can't settle doctrine.",
+    { when: "1518", title: "Cajetan confronts Luther", where: [48.3705, 10.8978, "Augsburg"], note: "Rome sends its sharpest theologian to argue Luther down. In a commentary written in 1532, Cajetan himself says the disputed books can edify the faithful but can't settle doctrine.",
       see: ["Bible History/People/Cardinal Cajetan", "Bible History/Concepts/Deuterocanon"] },
     { when: "1519", title: "Leipzig Disputation", where: [51.3397, 12.3731, "Leipzig"], note: "Luther argues that purgatory has no scriptural basis, because its one proof-text sits in a book he does not count as canon.",
       see: ["Bible History/Events/Leipzig Disputation", "Bible History/People/Martin Luther"] },
@@ -6001,7 +6003,7 @@ const TIMELINE = [
       see: ["Bible History/Canons/Protestant Canon (66)"] },
   ]},
   { era: "The Modern Era", events: [
-    { when: "1826", title: "The Apocrypha dropped", where: [51.5074, -0.1278, "London"], note: "The Bible Society resolves to fund only Bibles without the Apocrypha — which is why a Protestant Bible today has 66 books and a Catholic one 73.",
+    { when: "1826", title: "The Apocrypha dropped", where: [51.5074, -0.1278, "London"], note: "The Bible Society resolves to fund only Bibles without the Apocrypha — one reason most Protestant Bibles today are printed without it.",
       see: ["Bible History/Canons/Protestant Canon (66)", "Bible History/Concepts/Apocrypha"] },
     { when: "1947", title: "Dead Sea Scrolls", where: [31.7411, 35.4586, "Qumran"], note: "Ancient manuscripts push our earliest Hebrew copies back a thousand years and confirm careful transmission.",
       see: ["Bible History/Sources/Dead Sea Scrolls"], refs: ["Isaiah 40:8"] },
@@ -6877,7 +6879,8 @@ const CH_ICON = {
   // a cross left open — these groups stand outside the Nicene confession
   nonnicene:'<path d="M12 3.4v5.2M12 12v8.6M7.4 12h2.6M14 12h2.6"/>' };
 /* Real emblem artwork, when the payload carries it. `cd.emblems` is a family → entry
-   map built at build time from Public-Domain / CC0 Wikimedia Commons files, each
+   map built at build time from Wikimedia Commons files (public domain or CC0, except
+   the Hussite one, which is CC BY-SA 4.0 and credited under the chart), each
    embedded as a base64 PNG so the page still works with no network (see
    tools/data/family-emblems.js). `src` is checked to be a data: PNG before it goes
    anywhere near an attribute — the payload is trusted, but an img src is exactly the
@@ -7247,10 +7250,14 @@ function chBuild(){
     'With a branch selected, <strong>↑</strong> walks up to its parent, <strong>↓</strong> down into what came out of it, ' +
     '<strong>←</strong>/<strong>→</strong> step sideways across the same row — and its whole ancestry lights up. ' +
     'Dashed ✦ boxes are turning points — the councils, edicts and revivals that caused the branch below.</p>' +
-    // Provenance. PD/CC0 imposes no attribution duty, but saying where the artwork came
-    // from is the honest thing when a page carries fifteen other people's emblems.
-    (_ch.emblems ? '<p class="chd-hint">Family emblems are public-domain / CC0 artwork from Wikimedia Commons, ' +
-      'embedded in the page so it still works offline. Each is the tradition\'s own historic sign, shown to identify ' +
+    // Provenance. PD/CC0 imposes no attribution duty; CC BY-SA does, and asks for the
+    // author, the licence and what was changed. Some marks may also be trademarks.
+    (_ch.emblems ? '<p class="chd-hint">Family emblems come from Wikimedia Commons and are ' +
+      'embedded in the page so it still works offline. Most are public domain or CC0. The ' +
+      '<a href="https://commons.wikimedia.org/wiki/File:Czechoslovak_Hussite_Church_Logo.svg" target="_blank" rel="noopener">Czechoslovak Hussite Church logo</a> ' +
+      'is by ThecentreCZ, <a href="https://creativecommons.org/licenses/by-sa/4.0/" target="_blank" rel="noopener">CC BY-SA 4.0</a>, ' +
+      'converted to PNG and inverted on a dark theme. Some emblems, including the United Methodist, ' +
+      'Adventist, Mennonite World Conference and Czechoslovak Hussite ones, may be trademarks of those churches. Each emblem is shown to identify ' +
       'that family — not as any claim of endorsement.</p>' : '') +
     chPerspectivesHtml();
   chWirePanZoom();
