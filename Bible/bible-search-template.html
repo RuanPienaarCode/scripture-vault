@@ -3182,8 +3182,10 @@ function ensureCmx(){
 /* Tokenising is a CONTRACT with tools/gen-search-commentary-index.js — the same
    split built the keys we are about to look up. Diverge and a word that was one
    token at build time becomes two here, which finds nothing while the index looks
-   perfectly healthy. */
-const cmxTokens = s => foldQuotes(s).toLowerCase().split(/[^a-z0-9']+/).filter(w => w.length >= 2);
+   perfectly healthy. The index keeps a quote mark at either end of a word ("'tis",
+   "'grace'"); here it is dropped, and cmxExpand() finds the word either way. */
+const cmxTokens = s => foldQuotes(s).toLowerCase().split(/[^a-z0-9']+/)
+  .map(w => w.replace(/^'+|'+$/g, "")).filter(w => w.length >= 2);
 /* Postings are delta-encoded with a coarse term count in the low two bits:
    packed = (blockId - previousBlockId) * 4 + min(count - 1, 3). Written by the
    generator; change the shift in one place and you must change it in both. */
@@ -3201,7 +3203,7 @@ function cmxExpand(term){
   if (!_cmxKeys) _cmxKeys = Object.keys(_cmx.idx);
   const exact = _cmx.idx[term];
   const lists = exact ? [exact] : [];
-  for (const k of _cmxKeys) if (k !== term && k.startsWith(term)) lists.push(_cmx.idx[k]);
+  for (const k of _cmxKeys) if (k !== term && (k.startsWith(term) || k.startsWith("'" + term))) lists.push(_cmx.idx[k]);
   return lists;
 }
 const CMX_PAGE = 40;
@@ -5859,7 +5861,9 @@ function openStudy(t, bi, ch, v, verseEl){
     pickStudyTab);
   panel.querySelector(".study-close").addEventListener("click", () => closeStudy(true));
   // The card has its height only once its text is in; a reader who has scrolled is left alone.
-  const rendered = renderStudyBody(box, studyTab, t, bi, ch, v), at = window.scrollY;
+  const rendered = renderStudyBody(box, studyTab, t, bi, ch, v);
+  let at = window.scrollY;
+  Promise.resolve().then(() => { at = window.scrollY; });   // openVerse() centres the verse after this call
   if (!studyBeside.matches) rendered.then(() => { if (panel.isConnected && window.scrollY === at) reveal(); });
 }
 
