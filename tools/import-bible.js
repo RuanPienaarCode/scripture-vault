@@ -17,8 +17,9 @@
 //             cross-reference and word study links to (PRD TD-2).
 //
 // Only import translations you may actually store. BSB is public domain (CC0, 2023);
-// KJV and WEB are public domain. ESV/NLT/AMP are NOT — their APIs licence single
-// passages, not whole-Bible copies. See Bible/README.md.
+// WEB is public domain, and so is the KJV except in the UK, where Crown letters patent
+// still control printing. ESV/NLT/AMP are NOT — their APIs licence single passages, not
+// whole-Bible copies. See Bible/README.md.
 const fs = require("fs");
 const path = require("path");
 const https = require("https");
