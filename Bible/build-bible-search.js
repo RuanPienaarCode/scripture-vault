@@ -26,7 +26,7 @@ const ORDER = [
   "Revelation"
 ];
 /* Which translations exist is detected, not hardcoded — see tools/lib/translations.js. */
-const { detectTranslations } = require("../tools/lib/translations.js");
+const { detectTranslations, detectAnchor } = require("../tools/lib/translations.js");
 
 const TRANS = detectTranslations(VAULT);
 if (!TRANS.length) {
@@ -552,6 +552,8 @@ function studyManifest() {
   return m;
 }
 const STUDY = studyManifest();
+// Which translation's chapter notes are named plainly ("Ruth 1"), for the page's links.
+STUDY.plain = detectAnchor(VAULT, TRANS);
 console.log(`Study panel: cross-refs ${STUDY.xr ? "yes" : "no"} · context ${STUDY.bx ? "yes" : "no"} · ` +
   `places ${STUDY.mp ? "yes" : "no"} · basemap ${STUDY.bm ? "yes" : "no"}${STUDY.bw ? "+world" : ""} · ` +
   `journeys ${STUDY.jr ? "yes" : "no"} · history maps ${STUDY.hm ? "yes" : "no"} · ` +
