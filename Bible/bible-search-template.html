@@ -2480,7 +2480,7 @@ function ensureLex(){
    folding one side only is the bug that makes a search silently miss. */
 const foldRaw = s => String(s).normalize("NFD")
   .replace(/[\u0300-\u036f\u0591-\u05c7]/g, "")
-  .replace(/[\u02bc\u02bb\u2019']/g, "").toLowerCase();
+  .replace(/[\u02bc\u02bb\u2018\u2019\u2032']/g, "").toLowerCase();
 /* One further step for the query and the headword. This lexicon writes samekh as
    ç, so a strict fold of "chêçêd" is "checed" — which nobody types. The word is
    chesed, which is what the vault's own Word Studies filenames call it too, so
@@ -2761,11 +2761,20 @@ function renderRef(ref){
 
 /* ── keyword search ──────────────────────────────────────────── */
 function parseTerms(input){
-  const phrase = input.match(/^"(.+)"$/);
-  if (phrase) return [phrase[1].toLowerCase().trim()];
-  return input.toLowerCase().split(/\s+/).filter(w => w.length > 1 || input.trim().length === 1);
+  const out = [], single = input.trim().length === 1, re = /"([^"]*)(?:"|$)|[^\s"]+/g;
+  const q = foldQuotes(input).toLowerCase();
+  let m;
+  while ((m = re.exec(q)) !== null){
+    const phrase = m[1] !== undefined;
+    // A match starts at a letter, so an opening apostrophe ('tis) is not part of the term.
+    const w = (phrase ? m[1].replace(/\s+/g, " ") : m[0]).trim().replace(/^'+/, "");
+    if (w && (phrase || w.length > 1 || single)) out.push(w);
+  }
+  return out;
 }
-const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+// The last form is esc()'s: highlight() runs over escaped text.
+const ANY_APOSTROPHE = "(?:['\u2018\u2019\u02bb\u02bc\u2032]|&#39;)";
+const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, ANY_APOSTROPHE);
 /* word-start matching: "born" hits "born" but not "stubborn"; "shepherd" still hits "shepherds" */
 const termRe = (w, flags) => new RegExp("\\b" + escRe(w), flags);
 function highlight(escaped, terms){
@@ -2776,6 +2785,10 @@ function highlight(escaped, terms){
 }
 /* Relevance = tightest character span that contains every term (smaller = better).
    "born again" as a phrase → span ~6; "Again … borne" far apart → span in the hundreds. */
+/* A phone types curly quotes, a keyboard straight ones, and the texts hold either. The
+   query is folded to straight here; escRe() makes its apostrophes match every kind. */
+const foldQuotes = s => s.replace(/[\u2018\u2019\u02bb\u02bc\u2032]/g, "'").replace(/[\u201c-\u201f\u00ab\u00bb\u2033]/g, '"');
+// Words, and "quoted parts" as one term each. A quote not closed yet runs to the end.
 function proximity(text, terms){
   if (terms.length < 2) return 0;
   const pos = [];
@@ -3043,7 +3056,8 @@ function renderWords(input){
   for (let i = 0; i < ROWS.length; i++){
     const x = idx[i];
     let score = 0, ok = true;
-    for (const w of fterms){
+    for (let k = 0; k < fterms.length; k++){
+      const w = fterms[k];
       // Naming the word beats mentioning it: an exact id or headword match must
       // outrank the hundreds of entries whose definition merely contains the term.
       let s = 0;
@@ -3054,7 +3068,9 @@ function renderWords(input){
       else if (STRONGS_RE.test(w)){ if (s === 0){ ok = false; break; } }
       if (x.translit === w || x.lemma === w) s += 400;
       else if (w.length >= 3 && (x.translit.indexOf(w) === 0 || x.lemma.indexOf(w) === 0)) s += 60;
-      s += 40 * countSub(x.head, w) + 2 * countSub(x.deriv, w) + 6 * countIn(x.body, w);
+      // The English side keeps its apostrophes, which fold() takes out: look there as typed too.
+      s += 40 * countSub(x.head, w) + 2 * countSub(x.deriv, w) +
+        6 * (countIn(x.body, w) || (terms[k] === w ? 0 : countIn(x.body, terms[k])));
       if (s === 0){ ok = false; break; }      // every term must appear somewhere
       score += s;
     }
@@ -3151,7 +3167,7 @@ function ensureCmx(){
    split built the keys we are about to look up. Diverge and a word that was one
    token at build time becomes two here, which finds nothing while the index looks
    perfectly healthy. */
-const cmxTokens = s => s.toLowerCase().replace(/’/g, "'").split(/[^a-z0-9']+/).filter(w => w.length >= 2);
+const cmxTokens = s => foldQuotes(s).toLowerCase().split(/[^a-z0-9']+/).filter(w => w.length >= 2);
 /* Postings are delta-encoded with a coarse term count in the low two bits:
    packed = (blockId - previousBlockId) * 4 + min(count - 1, 3). Written by the
    generator; change the shift in one place and you must change it in both. */
