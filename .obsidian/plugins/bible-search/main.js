@@ -23,13 +23,24 @@ const VIEW_TYPE = "bible-search-view";
 // The page asks for these by id through the bridge in wireBridge(); both the
 // in-app builder below and Bible/build-bible-search.js write them here.
 const DATA_PATH = "Bible/search-data";
-/* Where the reader's own marks live. This one file is WRITTEN by the page rather
-   than generated for it, so it is named here as a constant and never derived from
-   anything the iframe sends — see bibleSearchSaveMarks() in wireBridge(). It sits
-   beside the generated sidecars on purpose: the stale-sidecar sweep in the index
-   build is scoped to bd-*, so nothing in there will ever remove it. */
+/* Where the reader's own marks live. What is in this file and in the folder below comes
+   from the reader rather than being generated, so both are named here as constants and
+   never derived from anything the iframe sends — see MarksFiles. They sit beside the
+   generated sidecars on purpose: the stale-sidecar sweep in the index build is scoped
+   to bd-*, so nothing in there will ever remove them. */
 const MARKS_PATH = normalizePath(`${DATA_PATH}/marks.json`);
 const MARKS_MAX = 4e6;
+/* Beside it, one file per device with the changes made there. Only that device writes
+   it, so a sync that replaces marks.json whole cannot take them away. Any other name
+   in the folder, such as the copy a sync service makes of a clash, is not read. */
+const MARKS_FOLDER = normalizePath(`${DATA_PATH}/marks`);
+const DEVICE_NAME = /^[a-z0-9]{10}$/;
+const DEVICE_KEY = "bible-search-device";
+const devicePath = (name) => `${MARKS_FOLDER}/${name}.json`;
+const deviceOfPath = (path) => {
+	const name = path.startsWith(MARKS_FOLDER + "/") && path.endsWith(".json") ? path.slice(MARKS_FOLDER.length + 1, -5) : "";
+	return DEVICE_NAME.test(name) ? name : null;
+};
 /* Which payload ids the page is allowed to ask the vault for.
      bd-<TRANS>   verse text, one per translation
      lex          the Strong's dictionary behind the Words tab
@@ -41,6 +52,11 @@ const MARKS_MAX = 4e6;
      jr           the journeys — ordered stops, resolved to the place table
      hm           where each church branch began, and where each dated day happened
      al           the places Joshua names for each tribe's allotment
+     mg           how sure each place is, its modern name and rival sites
+     rl, rw       the shaded landscape: the Land, and the Bible world
+     rd           Roman roads
+     rm           kingdoms and borders, era by era
+     me, mi       the little models: what each one is, and the pictures that older pages show
      il-<0–65>    Hebrew/Greek word-by-word tagged text, per book
      cm-<0–65>    chapter commentary, per book
      cmx          the searchable index over all of that commentary
@@ -52,7 +68,7 @@ const MARKS_MAX = 4e6;
    path, and the page is a same-origin iframe. Ours or not, nothing coming out of
    an iframe gets to name an arbitrary file. Book numbers are bounded to 0–65
    rather than \d+ so "il-999" is refused at the gate, not at the file lookup. */
-const PAYLOAD_ID = /^(?:bd-[A-Za-z0-9]{1,24}|ab|lex|xr|xa|bx|mp|bm|bw|jr|hm|al|pl|cmx|pl-(?:[0-9]|[1-9][0-9])|(?:il|cm)-(?:[0-9]|[1-5][0-9]|6[0-5]))$/;
+const PAYLOAD_ID = /^(?:bd-[A-Za-z0-9]{1,24}|ab|lex|xr|xa|bx|mp|bm|bw|jr|hm|al|pl|mg|rl|rw|rd|rm|me|mi|cmx|pl-(?:[0-9]|[1-9][0-9])|(?:il|cm)-(?:[0-9]|[1-5][0-9]|6[0-5]))$/;
 const payloadLabel = (id) =>
 	id.startsWith("bd-") ? `${id.slice(3)} verse data`
 	: id === "lex" ? "Dictionary"
@@ -65,6 +81,13 @@ const payloadLabel = (id) =>
 	: id === "jr" ? "Journey data"
 	: id === "hm" ? "History map data"
 	: id === "al" ? "Tribal allotment data"
+	: id === "mg" ? "Map place details"
+	: id === "rl" ? "Map landscape of the Land"
+	: id === "rw" ? "Map landscape of the Bible world"
+	: id === "rd" ? "Map of Roman roads"
+	: id === "rm" ? "Map borders"
+	: id === "me" ? "Map model list"
+	: id === "mi" ? "Map model pictures"
 	: id === "pl" ? "Atlas plate index"
 	: id.startsWith("pl-") ? "Atlas plate"
 	: id === "cmx" ? "Commentary index"
@@ -123,6 +146,11 @@ const DEFAULT_SETTINGS = {
 	// the user has edited themselves. Null = never fetched (or a pre-1.1.17 vault).
 	templateTag: null,
 	templateFingerprint: null,
+	// The same tag for the page itself, for pages that do not say (see pageMark).
+	// loadSettings() fills it in for a vault from before it was kept.
+	pageTag: null,
+	// An extra was downloaded or updated and the page has not been built since.
+	extrasWaiting: false,
 };
 
 const REBUILD_CMD =
@@ -277,7 +305,7 @@ const DOWNLOADABLE = [
 	{
 		trans: "KJV", api: "eng_kjv", picked: true,
 		label: "King James Version (KJV)",
-		desc: "Public domain. Becomes the anchor translation — it owns the bare “Ruth 1” chapter stems that cross-references and word studies link to.",
+		desc: "Public domain, except in the UK, where Crown letters patent still control printing. Becomes the anchor translation — it owns the bare “Ruth 1” chapter stems that cross-references and word studies link to.",
 	},
 	{
 		trans: "BSB", api: "BSB", picked: true,
@@ -301,17 +329,20 @@ const DOWNLOADABLE = [
 // without having been part of a reviewed release. Both are written by
 // tools/pin-release.js from the tag itself.
 // BEGIN PINNED — written by tools/pin-release.js; never edit by hand
-const VAULT_TAG = "v1.2.47";
+const VAULT_TAG = "v1.4.0";
 const PINNED_SHA256 = {
-	"Bible/bible-search-template.html": "477d078b3702cf4876445725f7a72aa8c620a872f034cf5fa1aefafc054644ee",
+	"Bible/bible-search-template.html": "26877599d44548cf8fccb1f6f7bdeb4ec96e206146907abb629f90aa463d33d9",
 	"data/allotments.json": "8fa44d7c48c9700752cf49e4847778a169d7745d546011093af2917ffdc779b7",
 	"data/basemap-world.json": "6115947df678db8eec0ff99ea3ac302ca77a80aa150c1b84e2b5650a2f09c1f1",
 	"data/basemap.json": "de8d45688d51228f1ef92aebd7083b2bbd4582c612fa951c64711f9465974576",
-	"data/church-history.json": "2bb6dfddd400c31905a8b3a4f8263f1e06ee351864d49fd7cd7c1a5f89d88085",
-	"data/history-map.json": "4bd930e2da33968ed6d1b61f2eec067e143a047ca2ffac4ef2071516237d32a9",
-	"data/journeys.json": "fcf04d4546e42f55ae004d1d5a3e1045f6e5ebc0c564b0627f9bcc0a54d830fb",
+	"data/church-history.json": "3fdd9a4ab1f74a49f133ecd273428f444e2382f451806c83154aca47532ee833",
+	"data/history-map.json": "8a7073e1398e4722f6ed659fca996e90be8e377200d24f39770d63fa322a5ed4",
+	"data/journeys.json": "356682b205ebbeea3959df4b4b6eeefc193c0c448e57b511973731d3b2aa70a7",
 	"data/lexicon.json": "f2e91403cb2185a6ba85b1a4221151bea60d6558871b77b1018ccefe794d198c",
-	"data/on-this-day.json": "6348f19b311d3175997a1e606611436e4b005658c7b92b536e9b73abe73a7911",
+	"data/me.json": "6644ebf3f9d379b6bb4a05f611ad2fc886564f0df543e02b323abcebf9ffc9ac",
+	"data/mg.json": "f3bfbb65981ee6753df6322d436e10d7f7a48aa4732433adb0518a4032ff8ad6",
+	"data/mi.json": "ebbb675b2d08a8ecaa9eec8486581cc3e5ee1651ba3403211c047515066c2ff1",
+	"data/on-this-day.json": "cc0b27553628b3a09e9024f9395f996d52278d05ba57f44f674ee8c1d4bf0834",
 	"data/places-map.json": "7e827f2bf92069e425013452e5b134c1ed7b767491c0fd710eaa76739f239364",
 	"data/plate-0.json": "1c0c9bb6de96f6c27a187e40f315852d1238a7d5346eb15f152e5a55380602ba",
 	"data/plate-1.json": "aa03370c34b8f85a6e4a1c565ac5dd3f67666721845523f4e606b18ed688c98f",
@@ -325,6 +356,10 @@ const PINNED_SHA256 = {
 	"data/plate-9.json": "97da3a45459a2d2aac0cb554ac4a05ae57aa8d46a40db3c8ffa873ff57efb744",
 	"data/plates.json": "e908223f1bf7126d2ccb86dbd0247f05f044670adb52dcd54e8b5446603def4c",
 	"data/prayers.json": "977c960282368a3fd41ba2592833ec0090da0fd152822831368ec36ab967e644",
+	"data/rd.json": "a00da6264bbff6e09b7f70816d95189442cf547305c69f340d46f3ee17fa29ed",
+	"data/rl.json": "c13d0a0cc5d3a1b9a2bd7a2ed45e11e8755136aae24deb65ee4b974f0a6881ad",
+	"data/rm.json": "878f430169da971d3a63750f762c19617759b14c07e5a3247c6b8ae6a7bea362",
+	"data/rw.json": "984c79c6a1a92a3b9ffe023346597f5c853e7569826084d13948f2c30a75a833",
 };
 // END PINNED
 const RAW = `https://raw.githubusercontent.com/RuanPienaarCode/scripture-vault/${VAULT_TAG}`;
@@ -406,6 +441,8 @@ async function fetchPinned(url, opts) {
 	}
 	return res;
 }
+// A pinned file is written as it came, so that its hash on disk is its pin (see packState).
+const bodyText = (res) => new TextDecoder().decode(res.arrayBuffer);
 
 // Where the search template lives in the vault, and where to fetch it from.
 // It is NOT user content — it is this plugin's UI that happens to be a vault
@@ -482,10 +519,19 @@ const MAP_PACK_FILES = [
 	{ url: `${RAW}/data/journeys.json`, path: `${DATA_PATH}/jr.json`, label: "Journeys pack", check: (d) => journeysShapeOk(d) },
 	{ url: `${RAW}/data/history-map.json`, path: `${DATA_PATH}/hm.json`, label: "History map pack", check: (d) => historyMapShapeOk(d) },
 	{ url: `${RAW}/data/allotments.json`, path: `${DATA_PATH}/al.json`, label: "Allotments pack", check: (d) => allotmentsShapeOk(d) },
+	{ url: `${RAW}/data/mg.json`, path: `${DATA_PATH}/mg.json`, label: "Place details pack", check: (d) => placeDetailsShapeOk(d) },
+	{ url: `${RAW}/data/rl.json`, path: `${DATA_PATH}/rl.json`, label: "Landscape pack", check: (d) => landscapeShapeOk(d) },
+	{ url: `${RAW}/data/rw.json`, path: `${DATA_PATH}/rw.json`, label: "Wide landscape pack", check: (d) => landscapeShapeOk(d) },
+	{ url: `${RAW}/data/rd.json`, path: `${DATA_PATH}/rd.json`, label: "Roads pack", check: (d) => roadsShapeOk(d) },
+	{ url: `${RAW}/data/rm.json`, path: `${DATA_PATH}/rm.json`, label: "Borders pack", check: (d) => bordersShapeOk(d) },
+	// The pictures before the list that points into them. The page now draws its own; these stay for a
+	// device on an older version, which shows them and calls Maps outdated without them.
+	{ url: `${RAW}/data/mi.json`, path: `${DATA_PATH}/mi.json`, label: "Model pictures pack", check: (d) => modelPicturesShapeOk(d) },
+	{ url: `${RAW}/data/me.json`, path: `${DATA_PATH}/me.json`, label: "Models pack", check: (d) => modelsShapeOk(d) },
 ];
 
 /* The plates are their own pack, deliberately NOT part of MAP_PACK_FILES.
- * Everything above is vector and the six files together are ~1.2 MB; the plates are
+ * The thirteen files above are ~1.7 MB together; the plates are
  * scans of a 1911 atlas and the ten together are ~5.4 MB. Folding them in would mean
  * every vault that wanted a coastline paid five times over for photographs it never
  * asked for. Separate button, separate decision. */
@@ -494,13 +540,25 @@ const PLATES_INDEX_URL = `${RAW}/data/plates.json`;
 const platePartUrl = (i) => `${RAW}/data/plate-${i}.json`;
 const platePartPath = (i) => `${DATA_PATH}/pl-${i}.json`;
 
+/* Stopping a setup. `stop` is a { stopped } flag the plugin sets when the reader
+ * cancels or the plugin is disabled (see setupStop). It is checked before every
+ * request and before every write, so work in flight ends without touching the vault.
+ * The error carries `stopped` so no caller reports it as a failure. */
+function checkStop(stop) {
+	if (!stop || !stop.stopped) return;
+	const e = new Error("Setup was stopped.");
+	e.stopped = true;
+	throw e;
+}
+
 // Transient 429/5xx happens over ~1,200 chapter fetches — retry with enough
 // backoff (1s/2s/4s/8s) to ride out a short outage burst instead of aborting
 // a whole download. Permanent 4xx (bad URL, missing book) fails fast.
-async function fetchJson(url) {
+async function fetchJson(url, stop) {
 	let lastErr;
 	for (let attempt = 0; attempt < 5; attempt++) {
 		if (attempt) await new Promise((r) => setTimeout(r, 1000 * 2 ** (attempt - 1)));
+		checkStop(stop);
 		try {
 			const res = await requestUrl({ url, throw: false });
 			const status = res.status ?? 200;
@@ -537,8 +595,7 @@ async function ensureFolder(app, path) {
 }
 // Whole-file text at a vault path, through the Vault API (not the adapter).
 // readVaultText is null when the vault does not list a file there; writeVaultText
-// rewrites a listed file with vault.process, else creates it (callers make the
-// folder first).
+// replaces the file there, else creates it (callers make the folder first).
 function hasVaultIndex(app) {
 	return !!(app && app.vault && typeof app.vault.getAbstractFileByPath === "function");
 }
@@ -552,14 +609,814 @@ async function readVaultText(app, path) {
 }
 async function writeVaultText(app, path, text) {
 	const f = vaultFileAt(app, path);
-	if (f) await app.vault.process(f, () => text);
-	else await app.vault.create(path, text);
+	if (f) {
+		// process reads before it writes, so a file that cannot be read could never be
+		// repaired. The whole file is being replaced, so write it without reading.
+		try { await app.vault.process(f, () => text); }
+		catch (e) { await app.vault.modify(f, text); }
+		return;
+	}
+	try { await app.vault.create(path, text); }
+	catch (e) {
+		// On disk, but the vault has not listed it yet: create refuses, and there is
+		// no TFile to modify. Only the adapter can reach it.
+		if (!(await app.vault.adapter.exists(path))) throw e;
+		await app.vault.adapter.write(path, text);
+	}
+}
+
+/* Is there something at the page's path that this plugin did not make? The path is
+ * typed by hand or picked from the vault's HTML files, and a build replaces whatever
+ * is there. Pages carry no marker of their own, so they are known by what every
+ * published template has had since the first: its title and its theme hook. Either
+ * will do — a page cut short has only the title, a customised one may have only the
+ * hook. The template has both, and an unfilled __STRUCT__ gives it away. A template
+ * someone has rewritten may have neither: its page is known by the template's own
+ * text, which it repeats in full around the filled slots.
+ * Returns the reason to refuse, for a person to read, or null. */
+const isSearchPage = (text) =>
+	(text.includes("<title>Bible Search — Bible Study</title>") || text.includes("window.setBibleSearchTheme =")) &&
+	!text.includes("const STRUCT = __STRUCT__");
+function isPageFrom(template, text) {
+	const parts = (template || "").split(/__[A-Z_]+__/);
+	if (parts.length < 2 || !parts[0].trim() || !text.startsWith(parts[0])) return false;
+	let at = 0;
+	return parts.every((part) => {
+		const i = text.indexOf(part, at);
+		at = i + part.length;
+		return i >= 0;
+	});
+}
+async function pagePathProblem(app, htmlPath) {
+	const path = normalizePath(htmlPath);
+	const f = app.vault.getAbstractFileByPath(path);
+	const advice = "Move that file, or choose another path for the search page in Settings → Bible Search.";
+	let text;
+	try {
+		if (f instanceof TFile) text = await app.vault.read(f);
+		else if (await app.vault.adapter.exists(path)) text = await app.vault.adapter.read(path);
+		else return /\.html$/i.test(path) ? null : `“${path}” doesn’t end in .html, so the search page can’t be saved there. Choose another path in Settings → Bible Search.`;
+	} catch (e) {
+		// At its usual path an unreadable page is still ours to repair.
+		return path === DEFAULT_SETTINGS.htmlPath ? null
+			: `“${path}” could not be read, so it was not replaced. If it is still syncing, try again in a moment. ${advice}`;
+	}
+	// An interrupted write can leave a page empty; there is nothing in it to lose.
+	if (!text.trim() || isSearchPage(text)) return null;
+	const template = await readVaultText(app, normalizePath(TEMPLATE_PATH)).catch(() => null);
+	return path !== normalizePath(TEMPLATE_PATH) && isPageFrom(template, text) ? null
+		: `“${path}” isn’t a Bible Search page, so it was not replaced. ${advice}`;
 }
 async function writeIfAbsent(app, path, content) {
 	path = normalizePath(path);
 	if (app.vault.getAbstractFileByPath(path)) return false;
 	await ensureFolder(app, path.split("/").slice(0, -1).join("/"));
 	try { await app.vault.create(path, content); return true; } catch (e) { return false; }
+}
+
+/* ── merging marks ───────────────────────────────────────────────────────────
+ * marks.json is written by every open page, on every device that syncs the vault, so
+ * a page's copy is never the whole truth and never simply replaces the file. Each
+ * highlight, bookmark, highlight colour and note carries the time it last changed,
+ * and so does its removal; a save keeps, entry by entry, the later of the page's and
+ * the file's. This lives in the plugin because updating the plugin does not rebuild
+ * the page: a page from before this has to be protected too.
+ *
+ *   changed: { hl: {verse: ms}, bm: {verse: ms}, nt: {verse: ms}, sets: {id: ms} }
+ *
+ * An entry with a time in `changed` and no value was removed. A note carries its own
+ * time, `m`; its removal records the `m` of the note that was removed, so words
+ * written since, and not seen by whoever removed it, survive. */
+const MARK_KINDS = ["hl", "bm", "nt", "sets"];
+const VERSE_KEY = /^[0-9]{1,9}$/;
+const TIME_MAX = 8.64e15;
+const NOTE_JOIN = "\n\n— Also written on another device —\n";
+const markTime = (v) => (Number.isInteger(v) && v >= 0 && v <= TIME_MAX ? v : 0);
+const asObject = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
+const hasOwn = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+
+// Throws unless the text is a marks file. An empty or cut-off one is what a sync in
+// progress looks like: read as "no marks", the next save would make that true.
+function parseMarks(text) {
+	const start = "restore it from your sync service or a backup, or, to start again, delete it and the marks folder beside it";
+	const body = String(text).replace(/^\uFEFF/, "");
+	if (!body.trim()) throw new Error(`marks.json is empty — ${start}`);
+	let marks;
+	try { marks = JSON.parse(body); } catch (e) { throw new Error(`marks.json is damaged — ${start}`); }
+	if (!marks || typeof marks !== "object" || Array.isArray(marks)) throw new Error(`marks.json does not hold marks — ${start}`);
+	return marks;
+}
+
+// What `marks` says about every entry of one kind: key → { text, m, raw }, where a
+// removed entry has no text, and a removed note may have `saw`. Entries that make no
+// sense are left out, and so are never touched in the file.
+function markEntries(kind, marks) {
+	const out = new Map();
+	const values = asObject(marks)[kind];
+	const times = asObject(asObject(asObject(marks).changed)[kind]);
+	const known = (k) => k !== "__proto__" && (kind === "sets" || VERSE_KEY.test(k));
+	const gone = kind === "nt" ? asObject(asObject(marks).gone) : {};
+	for (const k of Object.keys(times)) {
+		if (!known(k)) continue;
+		const x = { m: markTime(times[k]) }, g = hasOwn(gone, k) ? asObject(gone[k]) : {};
+		if (g.saw && g.m === x.m) x.saw = sawTimes(g.saw);   // see "a file per device"
+		out.set(k, x);
+	}
+	const add = (k, text, raw) => {
+		if (!known(k) || !text) return;
+		const removed = out.get(k);
+		let m = removed ? removed.m : 0;
+		// Both a note and its removal: only a hand puts them there, so the note is meant.
+		if (kind === "nt") m = Math.max(markTime(asObject(raw).m), removed ? removed.m + 1 : 0);
+		out.set(k, { text, m, raw });
+	};
+	if (kind === "sets") {
+		const seen = new Set();
+		for (const v of Array.isArray(values) ? values : []) {
+			if (!v || typeof v.id !== "string" || !v.id || seen.has(v.id)) continue;
+			seen.add(v.id);
+			add(v.id, String(v.name || "Highlight") + "\0" + String(v.color || "").toLowerCase(), v);
+		}
+		return out;
+	}
+	for (const [k, v] of Object.entries(asObject(values))) {
+		if (kind === "hl") add(k, typeof v === "string" ? v : "", v);
+		else if (kind === "bm") add(k, v ? "1" : "", v);
+		else {
+			const t = typeof v === "string" ? v : asObject(v).t;
+			add(k, typeof t === "string" && t.trim() ? t : "", v);
+		}
+	}
+	return out;
+}
+
+// The same answer whichever side is asked: the later time; at equal times a removal,
+// then the value that sorts higher.
+function laterMark(a, b) {
+	if (!a || !b) return a || b;
+	if (a.m !== b.m) return a.m > b.m ? a : b;
+	if (!a.text || !b.text) return a.text ? b : a;
+	return b.text > a.text ? b : a;
+}
+
+/* The marks file after a page's copy is merged into it.
+ *   fileText  the file as it is now, or null when there is none
+ *   mine      the page's marks, each change already dated
+ *   base.nt   for a note with unsaved words: the note they started from, or null
+ *   base.seed what the page only started with — the device's own copy, the default
+ *             colours — which says nothing against a file that exists
+ *   base.shown  where a colour is looked up as well, when `mine` is not all the page has
+ * Returns fileText itself when nothing differs, so nothing is written. */
+function mergeMarks(fileText, mine, base) {
+	const file = fileText === null ? null : parseMarks(fileText);
+	const out = mergeInto(file, mine, base);
+	return out === file ? fileText : marksText(out);
+}
+function marksText(marks) {
+	const text = JSON.stringify(marks);
+	if (text.length > MARKS_MAX) throw new Error("Marks file is too large to save");
+	return text;
+}
+const noteParts = (text) => (text ? text.split(NOTE_JOIN) : []);
+/* One verse's note after the reader changed it. `a` is what the files have, `b` what the
+ * page has, `began` what the page's words started from. The reader's text stands as it is.
+ * Of the notes in `a`, one the reader had in front of them is theirs to change or delete;
+ * any other is kept whole, on its own, after the reader's. */
+function editNote(a, b, began) {
+	if (b.text === (typeof began.t === "string" ? began.t : "")) return a;    // changed and put back: no change
+	if (!a) return b;
+	const had = noteParts(began.t), mine = noteParts(b.text), now = noteParts(a.text);
+	const others = now.filter((x) => !had.includes(x) && !mine.includes(x));
+	if (!b.text && others.length === now.length) return now.length ? a : laterMark(a, b);
+	const text = [...mine, ...others].join(NOTE_JOIN);
+	// Also when the files show the same already: that may be a copy which is out of date.
+	return { text, m: Math.min(TIME_MAX, Math.max(b.m + (others.length ? 1 : 0), a.m + (text ? 1 : 0))), raw: a.raw };
+}
+// mergeMarks on what the file holds. `file` is never altered; it is what comes back
+// when nothing differs.
+function mergeInto(file, mine, base) {
+	const from = asObject(asObject(base).nt), seed = asObject(base).seed;
+	const all = {}, touched = {};
+	for (const kind of MARK_KINDS) {
+		const now = all[kind] = markEntries(kind, file), start = markEntries(kind, seed);
+		touched[kind] = new Set();
+		for (const [k, b] of markEntries(kind, mine)) {
+			const a = now.get(k), s = start.get(k);
+			if (file && b.text && s && s.text === b.text && s.m === b.m) continue;
+			const w = kind === "nt" && hasOwn(from, k) ? editNote(a, b, asObject(from[k])) : laterMark(a, b);
+			if (w === a) continue;
+			now.set(k, w);
+			touched[kind].add(k);
+		}
+	}
+	const putSet = (id, set) => { all.sets.set(id, set); touched.sets.add(id); };
+	const spare = [file, mine, seed, asObject(base).shown].map((m) => markEntries("sets", m));
+	const edited = () => MARK_KINDS.some((kind) => touched[kind].size);
+	// A file with no colours at all gets the ones the page has been showing.
+	if (edited() && ![...all.sets.values()].some((x) => x.text)) {
+		for (const [id, x] of [...spare[1], ...spare[2]]) if (x.text && !all.sets.has(id)) putSet(id, x);
+	}
+	// A colour removed on one device while another was using it comes back with its verses.
+	for (const { text: id } of all.hl.values()) {
+		const have = id && all.sets.get(id);
+		if (!id || (have && have.text)) continue;
+		const found = spare.map((sets) => sets.get(id)).find((x) => x && x.text);
+		if (found) putSet(id, { ...found, m: have ? Math.min(TIME_MAX, have.m + 1) : found.m });
+	}
+	if (!edited()) return file || { v: 1, sets: [], hl: {}, bm: {}, nt: {} };
+
+	const out = { v: 1, sets: [], hl: {}, bm: {}, nt: {}, ...file };
+	const changed = { ...asObject(out.changed) };
+	for (const kind of MARK_KINDS) {
+		if (!touched[kind].size) continue;
+		const times = { ...asObject(changed[kind]) };
+		const values = kind === "sets" ? (Array.isArray(out.sets) ? out.sets.slice() : []) : { ...asObject(out[kind]) };
+		for (const k of touched[kind]) {
+			const { text, m, raw } = all[kind].get(k);
+			if (kind === "sets") {
+				const i = values.findIndex((v) => v && v.id === k);
+				if (text) values.splice(i < 0 ? values.length : i, i < 0 ? 0 : 1, raw);
+				else if (i >= 0) values.splice(i, 1);
+			} else if (!text) delete values[k];
+			else values[k] = kind === "nt" ? { ...asObject(raw), t: text, m } : kind === "bm" ? 1 : text;
+			if (text && (kind === "nt" || !m)) delete times[k];
+			else times[k] = m;
+		}
+		out[kind] = values;
+		changed[kind] = times;
+		if (!Object.keys(times).length) delete changed[kind];
+	}
+	if (Object.keys(changed).length) out.changed = changed;
+	else delete out.changed;
+	return out;
+}
+
+/* ── a file per device ───────────────────────────────────────────────────────
+ * A sync service may replace marks.json whole with another device's, so what was
+ * marked here would be gone. Each device therefore also keeps the changes made on it
+ * in a file only it writes, and the marks shown are marks.json and every device's
+ * file together. marks.json stays complete, in the same format: it is what an older
+ * version of this plugin reads, and it holds everything from before these files.
+ *
+ *   <device>.json   { v, sets, hl, bm, nt, changed,      as in marks.json, but only
+ *                                                         what changed on that device,
+ *                                                         and the colours it used
+ *                     saw: { verse: { device: ms } } }    notes only: the newest note
+ *                     of each device that this one's note already took into account
+ *
+ * A device's note counts until another device's `saw` covers it. Two that count were
+ * written without sight of each other, and are shown joined.
+ *
+ * A note this plugin writes into marks.json carries `saw` too, and `h`, a fingerprint
+ * of its text. While the two agree it is only a copy of what the device files say; if
+ * not, an older version or a person wrote it, and it stands on its time.
+ *
+ * A deleted note has no place for a `saw` of its own, so marks.json keeps it apart:
+ *   gone: { verse: { m, saw } }    counts only while `m` is the time in changed.nt
+ * An older version leaves `gone` alone and writes another time. Its deletion then goes
+ * by the time only, as it always did.
+ *
+ * A note saved while marks.json has not reached the device was written without sight of
+ * the notes only marks.json has. Its `saw` then has an entry `main`: those before this
+ * time were taken into account, 0 when nothing is known. Without the entry that is all up
+ * to the note's own time. One that is later was seen by nobody and is shown below the new
+ * note. The joined copy in marks.json claims it with a `main` no device file has, so it
+ * stays until somebody who had both in front of them saves.
+ *
+ * A colour with no time in a device file is not a change. It says what a highlight there
+ * looks like, for when nothing else does. */
+const NOTHING = -1;   // before any time: a mark or a removal can be dated 0
+const raise = (times, id, m) => { if (!hasOwn(times, id) || times[id] < m) times[id] = m; };
+const timeIn = (times, id) => (hasOwn(times, id) ? times[id] : NOTHING);
+function sawTimes(saw) {
+	const out = {};
+	for (const id of Object.keys(asObject(saw)).sort()) if (id === "main" || DEVICE_NAME.test(id)) out[id] = markTime(saw[id]);
+	return out;
+}
+// What a note in marks.json, or its removal, took into account, or null when this plugin
+// did not write it.
+function noteStamp(note) {
+	if (note && !note.text) return note.saw || null;
+	const raw = asObject(note && note.raw);
+	return note && raw.saw && raw.h === fingerprint(note.text) ? sawTimes(raw.saw) : null;
+}
+const deviceNotes = (devices) => Object.keys(devices).sort().map((id) => ({
+	id,
+	notes: markEntries("nt", devices[id]),
+	removed: asObject(asObject(devices[id].changed).nt),
+	saw: asObject(devices[id].saw),
+}));
+
+/* Everything the device files say about one verse's note, or null when they say nothing.
+ *   live     the notes there are, each { id, text, m }
+ *   seen     device → the newest of its notes that some other note took into account
+ *   known    device → the newest of its notes these files account for at all
+ *   removed  the latest removal, by the time of the note that was removed
+ *   read     the notes only marks.json has are taken into account when before this */
+function verseNotes(list, k) {
+	const live = [], seen = {}, known = {};
+	let removed = NOTHING, read = 0;
+	for (const { id, notes, removed: gone, saw } of list) {
+		const note = notes.get(k);
+		if (note && note.text) { live.push({ id, text: note.text, m: note.m }); raise(known, id, note.m); }
+		if (hasOwn(gone, k)) removed = Math.max(removed, markTime(gone[k]));
+		const { main, ...times } = sawTimes(saw[k]);
+		read = Math.max(read, main !== undefined ? main : 1 + Math.max(note ? note.m : NOTHING, hasOwn(gone, k) ? markTime(gone[k]) : NOTHING));
+		for (const other of Object.keys(times)) { raise(seen, other, times[other]); raise(known, other, times[other]); }
+	}
+	return live.length || removed !== NOTHING || Object.keys(known).length ? { live, seen, known, removed, read } : null;
+}
+const covers = (known, stamp) => Object.keys(stamp).every((id) => timeIn(known, id) >= stamp[id]);
+
+/* What a verse's note is, from the device files (`said`, see verseNotes) and from the
+ * entry marks.json has for it, if any: { text, m, saw }, { m, saw } for a removal, where
+ * `saw` is null for one an older version made, or null to leave marks.json as it is. */
+function settleNote(said, main) {
+	const { live, removed, read } = said, seen = { ...said.seen }, known = { ...said.known };
+	const claims = noteStamp(main), written = main && main.text && !claims;
+	const { main: upTo = 0, ...stamp } = claims || {};
+	let notes = live, shown = upTo;
+	// Copied from a device file that has not reached this device: one more note, for now.
+	// A removal takes away the notes its reader had seen, and no others. It has the time
+	// of the note it removed, so a file that still has that note does not make it old news.
+	if (claims && (!main.text || upTo > read || !covers(known, stamp))) {
+		if (main.text) notes = [...live, { text: main.text, m: main.m }];
+		for (const id of Object.keys(stamp)) { raise(seen, id, stamp[id]); raise(known, id, stamp[id]); }
+	}
+	// A note it took into account and does not show was changed or deleted since.
+	else if (claims) {
+		const have = noteParts(main.text);
+		for (const n of live) if (n.m <= timeIn(stamp, n.id) && !noteParts(n.text).every((t) => have.includes(t))) raise(seen, n.id, n.m);
+	}
+	// Seen by nobody: whoever wrote here had not read marks.json, and it would lose on time.
+	if (written && main.m >= read && main.m < Math.max(removed, ...live.map((n) => n.m))) {
+		const have = live.flatMap((n) => noteParts(n.text));
+		if (!noteParts(main.text).every((t) => have.includes(t))) { notes = [...live, { text: main.text, m: main.m }]; shown = main.m + 1; }
+	}
+	// A removal by an older version, which does not say what its reader had seen.
+	const dropped = main && !main.text && !claims && main.m > removed ? main.m : NOTHING;
+	notes = notes.filter((n) => n.m > dropped && (!n.id || n.m > timeIn(seen, n.id)))
+		.sort((a, b) => b.m - a.m || (a.text < b.text ? 1 : -1));
+	if (!notes.length) {
+		const m = Math.max(removed, dropped, claims && !main.text ? main.m : NOTHING);
+		return m === NOTHING || (written && main.m > m) ? null : { m, saw: dropped === NOTHING ? sawTimes(known) : null };
+	}
+	// The newest first. The very same parts stay as they are: a reader may be typing in one.
+	const parts = [...new Set(notes.flatMap((n) => noteParts(n.text)))], had = main && main.text ? noteParts(main.text) : [];
+	const text = (had.length === parts.length && parts.every((t) => had.includes(t)) ? had : parts).join(NOTE_JOIN), m = Math.min(TIME_MAX, notes[0].m + (text === notes[0].text ? 0 : 1));
+	if (written && main.m >= m && !(main.m === m && main.text === text)) return null;
+	return { text, m, saw: { ...sawTimes(known), ...(shown > read ? { main: shown } : {}) } };
+}
+
+// The device files' notes put into `marks`, for the verses in `only` or for all.
+function combineNotes(marks, devices, only) {
+	const list = deviceNotes(devices), keys = new Set(only);
+	if (!only) for (const d of list) for (const k of [...d.notes.keys(), ...Object.keys(d.saw)]) if (VERSE_KEY.test(k)) keys.add(k);
+	if (!keys.size) return marks;
+	const main = markEntries("nt", marks), nt = { ...asObject(marks.nt) }, changed = { ...asObject(marks.changed) };
+	const times = { ...asObject(changed.nt) }, gone = { ...asObject(marks.gone) }, same = (a, b) => JSON.stringify(a || null) === JSON.stringify(b || null);
+	let edited = false;
+	for (const k of keys) {
+		const said = verseNotes(list, k), was = main.get(k), now = said && settleNote(said, was);
+		if (!now) continue;
+		if (now.text) {
+			const raw = asObject(was && was.raw), h = fingerprint(now.text);
+			if (was && was.text === now.text && was.m === now.m && raw.h === h && same(raw.saw, now.saw)) continue;
+			nt[k] = { ...raw, t: now.text, m: now.m, saw: now.saw, h };
+			delete times[k];
+			delete gone[k];
+		} else {
+			if (was && !was.text && was.m === now.m && same(was.saw, now.saw)) continue;
+			delete nt[k];
+			times[k] = now.m;
+			if (now.saw) gone[k] = { m: now.m, saw: now.saw };
+			else delete gone[k];
+		}
+		edited = true;
+	}
+	if (!edited) return marks;
+	changed.nt = times;
+	if (!Object.keys(times).length) delete changed.nt;
+	const out = { ...marks, nt, changed, gone };
+	if (!Object.keys(changed).length) delete out.changed;
+	if (!Object.keys(gone).length) delete out.gone;
+	return out;
+}
+
+/* marks.json and the device files as one: `main` itself when they add nothing to it,
+ * null when there is nothing at all. `devices` is { name: what its file holds }. */
+function combineInto(main, devices) {
+	if (!main && !Object.keys(devices).length) return null;
+	// The devices' latest of each first, then one merge. At equal times marks.json keeps
+	// its value, so one changed there by hand holds; a removal still beats a value.
+	const all = { sets: [], hl: {}, bm: {}, changed: {} }, spare = new Map();
+	for (const kind of ["hl", "bm", "sets"]) {
+		const best = new Map(), have = markEntries(kind, main), times = all.changed[kind] = {};
+		for (const id of Object.keys(devices).sort()) {
+			for (const [k, x] of markEntries(kind, devices[id])) {
+				if (kind === "sets" && x.text) {
+					spare.set(k, laterMark(spare.get(k), x));
+					if (!x.m) continue;
+				}
+				best.set(k, laterMark(best.get(k), x));
+			}
+		}
+		for (const [k, x] of best) {
+			const a = have.get(k);
+			if (a && a.text && x.text && a.m === x.m) continue;
+			if (x.text && kind === "sets") all.sets.push(x.raw);
+			else if (x.text) all[kind][k] = x.raw;
+			if (x.m || !x.text) times[k] = x.m;
+		}
+	}
+	// The spare colours in a merge of their own, with nothing to add: there they can only
+	// come back with a highlight that uses them.
+	const merged = mergeInto(mergeInto(main, all, null), {}, { seed: { sets: [...spare.values()].map((x) => x.raw) } });
+	return combineNotes(merged, devices);
+}
+function combineMarks(mainText, devices) {
+	const main = mainText === null ? null : parseMarks(mainText), out = combineInto(main, devices);
+	return out === main ? mainText : JSON.stringify(out);
+}
+
+/* A page's marks, saved on device `me`:
+ *   own      what this device's file must hold; `changed` is false when it already does
+ *   touched  the verses whose note this save changed in it
+ *   main     the text marks.json must hold; mainText itself when it already does
+ * `base` is mergeMarks' base. `last` is what the file holds now, when a save is made again
+ * from what it held before: its times are used up. `held`: see carriedMarks. With no
+ * mainText the notes saved are marked as written without sight of marks.json. */
+function recordMarks(mainText, devices, me, mine, base, last, held = []) {
+	const main = mainText === null ? null : parseMarks(mainText), all = combineInto(main, devices);
+	const seed = asObject(base).seed, list = deviceNotes(devices);
+	const { edits, from, gaps } = carriedMarks(mine, base, all, [...held, seed]);
+	const view = mergeInto(all, gaps, { seed });
+	const merged = mergeInto(view, edits, { nt: from, seed, shown: mine });
+
+	const old = asObject(devices[me]), own = { v: 1, ...old, sets: Array.isArray(old.sets) ? old.sets.slice() : [], changed: { ...asObject(old.changed) }, saw: { ...asObject(old.saw) } };
+	const touched = new Set(), used = new Set();
+	let changed = false;
+	for (const kind of MARK_KINDS) {
+		const before = markEntries(kind, view), start = markEntries(kind, seed);
+		const times = own.changed[kind] = { ...asObject(own.changed[kind]) };
+		if (kind !== "sets") own[kind] = { ...asObject(own[kind]) };
+		for (const [k, x] of markEntries(kind, merged)) {
+			const a = before.get(k), s = start.get(k);
+			if (a && a.text === x.text && a.m === x.m) continue;
+			if (x.text && s && s.text === x.text && s.m === x.m) continue;   // only what the page started with
+			changed = true;
+			if (kind === "nt") {
+				touched.add(k);
+				const said = verseNotes(list, k), saw = sawTimes(own.saw[k]);
+				if (hasOwn(from, k)) {
+					/* Another device's note that is still there whole, and that the reader here did not
+					 * write, stays that device's: this one neither copies it nor claims to replace it.
+					 * Only with every file here that marks.json speaks of: a late one may claim it. */
+					const text = noteParts(x.text), had = noteParts(asObject(from[k]).t), all = !!said && covers({ ...said.known, main: said.read }, noteStamp(a) || {});
+					const ours = [...noteParts(asObject(asObject(mine.nt)[k]).t).filter((t) => !had.includes(t)), ...noteParts(asObject(own.nt[k]).t)];
+					const theirs = (all ? said.live : []).filter((n) => n.id !== me && n.m > timeIn(said.seen, n.id) && noteParts(n.text).every((t) => text.includes(t) && !ours.includes(t)));
+					const leave = new Set(theirs.map((n) => n.id)), parts = new Set(theirs.flatMap((n) => noteParts(n.text)));
+					// The reader had the rest in front of them, or it was just added to their words.
+					for (const times of [said && said.known, noteStamp(a)]) for (const id of Object.keys(times || {})) if (!leave.has(id)) raise(saw, id, times[id]);
+					x.text = text.filter((t) => !parts.has(t)).join(NOTE_JOIN);
+					// Made again below, from the device files: this only says the order.
+					if (leave.size) merged.nt[k] = { t: text.join(NOTE_JOIN), m: 0 };
+				}
+				if (main === null) saw.main = said ? said.read : 0;
+				else delete saw.main;
+				// A time says which of this device's notes another one has seen, so none is used twice.
+				if (x.text) x.m = Math.min(TIME_MAX, Math.max(x.m, 1 + Math.max(...[asObject(own.nt[k]).m, times[k], saw[me], asObject(asObject(asObject(last).nt)[k]).m].map(markTime))));
+				if (x.text) { own.nt[k] = { t: x.text, m: x.m }; delete saw[me]; }
+				else { delete own.nt[k]; raise(times, k, x.m); raise(saw, me, x.m); }
+				own.saw[k] = saw;
+				continue;
+			}
+			if (kind === "sets") {
+				const i = own.sets.findIndex((v) => v && v.id === k);
+				if (i >= 0) own.sets.splice(i, 1);
+				if (x.text) own.sets.push(x.raw);
+			} else if (x.text) {
+				own[kind][k] = x.raw;
+				if (kind === "hl") used.add(x.text);
+			} else delete own[kind][k];
+			if (x.m || !x.text) times[k] = x.m;
+			else delete times[k];
+		}
+	}
+	/* What the highlights saved here look like. With no time, unless this file has one for
+	 * the colour: beside the time of a removal, a colour without its own would undo it. */
+	const colours = markEntries("sets", merged);
+	for (const id of used) {
+		const x = colours.get(id);
+		if (!x || !x.text) continue;
+		const i = own.sets.findIndex((v) => v && v.id === id);
+		own.sets.splice(i < 0 ? own.sets.length : i, i < 0 ? 0 : 1, x.raw);
+		if (hasOwn(own.changed.sets, id)) own.changed.sets[id] = x.m;
+	}
+	const out = touched.size ? combineNotes(merged, { ...devices, [me]: own }, touched) : merged;
+	return { own, changed, touched, main: out === main ? mainText : marksText(out) };
+}
+
+/* A page sends every mark it shows. One its reader did not change may be old by now, and
+ * the files know better: it never goes into this device's file, and never overrules them.
+ * It only fills a gap, where marks.json has lost it and nothing says it was removed.
+ *   held    what the page may still have as it was: what it was given, what it last sent
+ *           and what it started with. The first says best what a mark was.
+ *   Returns `edits`, the page's marks without those, `from`, base.nt for the notes that
+ *   did change, and `gaps`, the marks to put back into `view`. */
+function carriedMarks(mine, base, view, held) {
+	const nt = markEntries("nt", mine), from = {}, edits = { ...mine, changed: {} }, gaps = { sets: [], hl: {}, bm: {}, nt: {}, changed: {} };
+	for (const [k, was] of Object.entries(asObject(asObject(base).nt))) {
+		const x = nt.get(k), old = asObject(was).t;
+		if (((x && x.text) || "") !== (typeof old === "string" ? old : "")) from[k] = was;   // else put back as it was
+	}
+	for (const kind of MARK_KINDS) {
+		const known = held.map((m) => markEntries(kind, m)), have = markEntries(kind, view), carried = new Set();
+		const times = gaps.changed[kind] = {};
+		for (const [k, x] of markEntries(kind, mine)) {
+			if (kind === "nt" ? hasOwn(from, k) : !known.some((m) => { const a = m.get(k); return a && a.text === x.text && a.m === x.m; })) continue;
+			carried.add(k);
+			const best = (known[0] && known[0].get(k)) || x;
+			if (have.has(k) || !x.text || !best.text) continue;
+			if (kind === "sets") gaps.sets.push(best.raw); else gaps[kind][k] = best.raw;
+			if (kind !== "nt" && best.m) times[k] = best.m;
+		}
+		const pick = (o) => Object.fromEntries(Object.entries(asObject(o)).filter(([k]) => !carried.has(k)));
+		edits[kind] = kind === "sets" ? (Array.isArray(mine.sets) ? mine.sets : []).filter((s) => !(s && carried.has(s.id))) : pick(mine[kind]);
+		edits.changed[kind] = pick(asObject(mine.changed)[kind]);
+	}
+	return { edits, from, gaps };
+}
+
+/* The notes a current page's save changed, with what they were before: base.nt, put right
+ * after a save that failed. The page starts a new list when a save leaves, and takes the
+ * old one back when it hears that the save failed. A save that left in between does not
+ * name those notes, and the one after it still does, though they were saved by then.
+ *   pane.unsaved  what the notes of failed saves were before, until a save succeeds
+ *   pane.stale    the notes a save in between has saved: what it sent is what they were */
+function changedNotes(nt, pane, late) {
+	const out = { ...asObject(nt) }, sent = markEntries("nt", pane.marks);
+	for (const k of late ? pane.stale || [] : []) {
+		const x = sent.get(k);
+		if (hasOwn(out, k)) out[k] = x && x.text ? { t: x.text, m: x.m } : null;
+	}
+	return { ...out, ...asObject(pane.unsaved) };
+}
+
+/* A page from before marks were dated sends its whole copy with no times. Comparing
+ * it with what that page held before says what the reader changed; those entries are
+ * dated now and the rest keep the times they had. Also returns the notes that changed
+ * with what they were before, for mergeMarks' base.nt. */
+function dateMarks(marks, before, now) {
+	const out = { ...marks, nt: { ...asObject(marks.nt) }, changed: {} }, from = {};
+	for (const kind of MARK_KINDS) {
+		const was = markEntries(kind, before), is = markEntries(kind, marks);
+		const times = out.changed[kind] = {};
+		for (const [k, x] of is) {
+			const a = was.get(k);
+			const same = a && a.text === x.text;
+			const m = same ? a.m : Math.min(TIME_MAX, Math.max(kind === "nt" ? x.m : now, a ? a.m + 1 : 0));
+			if (kind !== "nt") { if (m || !same) times[k] = m; continue; }
+			out.nt[k] = { t: x.text, m };
+			if (!same) from[k] = a && a.text ? { t: a.text, m: a.m } : null;
+		}
+		for (const [k, a] of was) {
+			if (is.has(k)) continue;
+			times[k] = !a.text || kind === "nt" ? a.m : Math.min(TIME_MAX, Math.max(now, a.m + 1));
+			if (kind === "nt" && a.text) from[k] = { t: a.text, m: a.m };
+		}
+	}
+	return { marks: out, from };
+}
+
+/* What an old page holds straight after it reads its marks: the file, or the device's
+ * own copy when there is no file, through the page's own normalizeMarks() — so an
+ * entry that function drops is not mistaken for one the reader removed. */
+function oldPageMarks(win, file) {
+	if (typeof win.normalizeMarks !== "function") return null;
+	const local = !file && typeof win.readLocalMarks === "function" ? win.readLocalMarks() : null;
+	const marks = JSON.parse(JSON.stringify(win.normalizeMarks(file || local)));
+	if (!file) return { marks, seed: marks };
+	const inFile = markEntries("sets", file);
+	const shown = [...markEntries("sets", marks)].filter(([id, x]) => !inFile.has(id) || inFile.get(id).text !== x.text);
+	marks.changed = file.changed;
+	return { marks, seed: { sets: shown.map(([, x]) => x.raw), changed: file.changed } };
+}
+
+// What a page hands to a save, checked. A page from before `base` existed sends only its marks.
+function readSentMarks(json, base) {
+	if (typeof json !== "string") throw new Error("Marks must be serialised by the page");
+	// A ceiling rather than a target: a runaway loop in the page must not be able
+	// to fill the vault.
+	if (json.length > MARKS_MAX) throw new Error("Marks file is too large to save");
+	let mine, start;
+	try {
+		mine = JSON.parse(json);
+		start = typeof base === "string" ? asObject(JSON.parse(base)) : null;
+	} catch (e) { throw new Error("Marks were not serialisable JSON — nothing written"); }
+	if (!mine || typeof mine !== "object" || Array.isArray(mine)) throw new Error("Marks were not a marks object — nothing written");
+	return { mine, base: start };
+}
+
+/* marks.json and the device files in the vault. One per plugin, and one thing at a time:
+ * every open page on this device writes the same device file. */
+class MarksFiles {
+	constructor(app) {
+		this.app = app;
+		this.name = null;
+		this.read = new Map();        // path → { mtime, size, marks }, marks null when unreadable
+		this.lastMain = undefined;    // marks.json when it could last be read, for when it is damaged or gone
+		this.first = false;           // that nothing at all was here when this device first saved
+		this.busy = Promise.resolve();
+		this.told = false;            // that marks.json is behind
+	}
+
+	inTurn(job) {
+		const done = this.busy.then(job);
+		this.busy = done.catch(() => { /* whoever asked is told; the next one still runs */ });
+		return done;
+	}
+
+	// This device's name: ten random letters and digits, which say nothing about whose it is.
+	deviceName(fresh) {
+		if (this.name && !fresh) return this.name;
+		let name = null;
+		try { name = fresh ? null : window.localStorage.getItem(DEVICE_KEY); } catch (e) { /* blocked: a name for this session */ }
+		if (!DEVICE_NAME.test(name || "")) {
+			name = [...crypto.getRandomValues(new Uint32Array(10))].map((n) => (n % 36).toString(36)).join("");
+			try { window.localStorage.setItem(DEVICE_KEY, name); } catch (e) { /* as above */ }
+		}
+		return (this.name = name);
+	}
+
+	deviceFiles() {
+		const folder = this.app.vault.getAbstractFileByPath(MARKS_FOLDER);
+		return (folder instanceof TFolder ? folder.children : []).filter((f) => f instanceof TFile && deviceOfPath(f.path));
+	}
+
+	/* Every device's file that can be read, by name. One that cannot be, half synced or
+	 * damaged, is left out until it changes, and never written to. */
+	async readDevices() {
+		const devices = {};
+		await Promise.all(this.deviceFiles().map(async (f) => {
+			const { mtime, size } = f.stat;
+			let held = this.read.get(f.path);
+			if (!held || held.mtime !== mtime || held.size !== size) {
+				held = { mtime, size, marks: null };
+				let text = null;
+				try { text = await this.app.vault.read(f); } catch (e) { /* not on this device yet: ask again next time */ }
+				try { if (text !== null) held.marks = parseMarks(text); } catch (e) { /* as above, until it changes */ }
+				if (text !== null) this.read.set(f.path, held);
+			}
+			if (held.marks) devices[deviceOfPath(f.path)] = held.marks;
+		}));
+		return devices;
+	}
+
+	async readMain() {
+		const f = this.app.vault.getAbstractFileByPath(MARKS_PATH);
+		if (!(f instanceof TFile)) return null;
+		const text = await this.app.vault.read(f);
+		parseMarks(text);
+		return text;
+	}
+
+	/* Write marks.json, provided it still holds what `text` was made from. False when it
+	 * does not: a sync came in between, and the caller starts again.
+	 * One that is missing is made only when no other device has a file here. If one has,
+	 * marks.json is still on its way or was lost, and a new one with less in it could
+	 * replace the full one on every device. The same when this device has a file from
+	 * before and marks.json was not read since the start: there was one. */
+	async writeMain(before, text) {
+		if (before === null) {
+			if (this.deviceFiles().some((f) => deviceOfPath(f.path) !== this.name)) return true;
+			if (this.lastMain === undefined && !this.first) return true;
+			if (this.app.vault.getAbstractFileByPath(MARKS_PATH)) return false;
+			await ensureFolder(this.app, DATA_PATH);
+			await this.app.vault.create(MARKS_PATH, text);
+			return true;
+		}
+		const f = this.app.vault.getAbstractFileByPath(MARKS_PATH);
+		if (!(f instanceof TFile)) return false;
+		const plain = (t) => t.replace(/^\uFEFF/, "");
+		let same = false;
+		await this.app.vault.process(f, (now) => ((same = plain(now) === plain(before)) ? text : now));
+		return same;
+	}
+
+	// Everything marked, on every device: the text a page reads, or null for a vault with
+	// no marks. Throws when marks.json is there and cannot be read.
+	load() { return this.inTurn(() => this.refresh()); }
+
+	async refresh() {
+		for (let tries = 1; ; tries++) {
+			const main = await this.readMain(), text = combineMarks(main, await this.readDevices());
+			let written = true;
+			if (main !== null && text !== main && text.length <= MARKS_MAX) {
+				try { written = await this.writeMain(main, text); if (written) this.told = false; } catch (e) { this.behind(e); }
+			}
+			if (!written && tries < 5) continue;
+			if (main !== null) this.lastMain = text;
+			else if (text === null) this.lastMain = undefined;   // no marks at all: a new start
+			return text;
+		}
+	}
+
+	// marks.json could not be brought up to date. Nothing is lost by it here: say so once,
+	// until a save or an opening has written it again.
+	behind(e) {
+		if (!this.told) new Notice("Bible Search: your marks are saved on this device, but marks.json could not be updated. Other devices may not show these marks yet. " + ((e && e.message) || e), 10000);
+		this.told = true;
+	}
+
+	/* Merge a page's marks in and return the text the page then shows. The save is done
+	 * once this device's own file is written; when that fails nothing is, and the page
+	 * keeps the change as unsaved. marks.json is a copy: when it cannot be written, the
+	 * next save or opening brings it up to date.
+	 * `base` is what a current page sends along (see mergeMarks), or null from an older
+	 * one. `pane` is what is known of the page: `given`, the marks it was last given,
+	 * `marks`, those it held when it opened or at its last save, and an older page's seed. */
+	save(mine, base, pane) {
+		const turn = pane.asked = (pane.asked || 0) + 1;
+		return this.inTurn(async () => {
+			if (!base) return this.saveNow(mine, null, pane);
+			// Sent after the page heard of the last failure.
+			const late = turn > (pane.heard || 0), nt = changedNotes(base.nt, pane, late);
+			if (late) pane.stale = null;
+			let text;
+			try { text = await this.saveNow(mine, { ...base, nt }, pane); } catch (e) {
+				Object.assign(pane, { unsaved: nt, heard: pane.asked });
+				throw e;
+			}
+			if (!late && pane.unsaved) pane.stale = Object.keys(pane.unsaved);
+			pane.unsaved = null;
+			return text;
+		});
+	}
+
+	async saveNow(mine, base, pane) {
+		const held = [pane.given, pane.marks];
+		if (!base) {
+			// Which marks its reader changed: those that differ from what it held.
+			const dated = pane.marks ? dateMarks(mine, pane.marks, Date.now()) : { marks: mine, from: Object.fromEntries(Object.keys(asObject(mine.nt)).map((k) => [k, null])) };
+			mine = dated.marks;
+			base = { nt: dated.from, seed: pane.seed };
+		}
+		let main, broken = null;
+		try { main = await this.readMain(); } catch (e) {
+			// Damaged since the page read it. What changed can still be told from then.
+			if (this.lastMain === undefined) throw e;
+			broken = e;
+			main = this.lastMain;
+		}
+		// What the save is made from: marks.json, or what it last held if it has gone since.
+		const known = () => (main === null && this.lastMain !== undefined ? this.lastMain : main);
+		if (known() === null && !this.deviceFiles().length) this.first = true;
+		let { text, before } = await this.saveOwn(known(), mine, base, held);
+		pane.marks = mine;
+		try {
+			if (broken) throw broken;
+			for (let tries = 1; text !== main && !(await this.writeMain(main, text)); tries++) {
+				// A sync came in between: the save is made again, from what is there now.
+				if (tries === 5) { text = await this.refresh(); break; }
+				main = await this.readMain();
+				text = (await this.saveOwn(known(), mine, base, held, before)).text;
+			}
+			this.told = false;
+		} catch (e) { this.behind(e); }
+		if (known() !== null) this.lastMain = text;   // else marks.json was not read yet
+		pane.given = parseMarks(text);
+		return text;
+	}
+
+	/* The device file's part of a save. Returns the `text` marks.json must hold, and what the
+	 * device file held `before`: pass that back to make the same save again. */
+	async saveOwn(main, mine, base, held, before) {
+		const devices = await this.readDevices();
+		let me = this.deviceName();
+		let f = this.app.vault.getAbstractFileByPath(devicePath(me));
+		// Its own file is there and cannot be read: leave it be, and start another.
+		if (f instanceof TFile && !devices[me]) { me = this.deviceName(true); f = null; }
+		let saved;
+		// The file's new text, or `now` when it stays as it is.
+		const record = (now) => {
+			const last = before === undefined || now === null ? null : parseMarks(now);
+			if (before === undefined) before = now;
+			if (before === null) delete devices[me];
+			else devices[me] = parseMarks(before);
+			saved = recordMarks(main, devices, me, mine, base, last, held);
+			return saved.changed ? marksText(saved.own) : now;
+		};
+		if (f instanceof TFile) await this.app.vault.process(f, record);
+		else {
+			const text = record(null);
+			if (text !== null) {
+				await ensureFolder(this.app, MARKS_FOLDER);
+				await this.app.vault.create(devicePath(me), text);
+			}
+		}
+		return { text: saved.main, before };
+	}
 }
 
 // Cheap non-cryptographic fingerprint (FNV-1a, 32-bit). Its only job is to answer
@@ -590,19 +1447,28 @@ function fingerprint(s) {
  * Returns one of: "written" | "updated" | "current" | "adopted" | "kept-local" | "kept-offline"
  * | "kept-unverified" (an update arrived that did not match its pin — the old one stays).
  */
-async function ensureTemplate(app, settings, onProgress) {
+async function ensureTemplate(app, settings, onProgress, stop) {
+	checkStop(stop);
 	const path = normalizePath(TEMPLATE_PATH);
 	const file = app.vault.getAbstractFileByPath(path);
 	const have = file instanceof TFile;
 
 	if (have && settings.templateTag === VAULT_TAG) return "current";
+	const text0 = have ? await app.vault.cachedRead(file) : "";
+	if (have && await sha256Hex(new TextEncoder().encode(text0)) === PINNED_SHA256["Bible/bible-search-template.html"]) {
+		// Already this version: written by a run that ended before its record was saved,
+		// or synced from another device. Without this it would pass for an edited one.
+		settings.templateTag = VAULT_TAG;
+		settings.templateFingerprint = fingerprint(text0);
+		return "current";
+	}
 	if (have && !settings.templateFingerprint) {
 		// Pre-fingerprint vault: adopt it as-is, and stop asking every launch.
 		settings.templateTag = VAULT_TAG;
-		settings.templateFingerprint = fingerprint(await app.vault.cachedRead(file));
+		settings.templateFingerprint = fingerprint(text0);
 		return "adopted";
 	}
-	if (have && fingerprint(await app.vault.cachedRead(file)) !== settings.templateFingerprint) {
+	if (have && fingerprint(text0) !== settings.templateFingerprint) {
 		// The user has edited it. Their copy wins; don't nag again for this tag.
 		settings.templateTag = VAULT_TAG;
 		return "kept-local";
@@ -632,6 +1498,7 @@ async function ensureTemplate(app, settings, onProgress) {
 		);
 	}
 
+	checkStop(stop);
 	if (have) await app.vault.process(file, () => text);
 	else {
 		await ensureFolder(app, path.split("/").slice(0, -1).join("/"));
@@ -658,9 +1525,9 @@ function apiVerseText(content) {
  * expects (see Bible/README.md) — the in-plugin twin of tools/import-bible.js.
  * `anchor` names chapter files "{Book} {n}.md" with no suffix; exactly one
  * translation per vault may do that. Existing files are always skipped. */
-async function importTranslation(app, spec, onProgress) {
+async function importTranslation(app, spec, onProgress, stop) {
 	const { trans, api, anchor } = spec;
-	const meta = (await fetchJson(`${HELLOAO_API}/${api}/books.json`)).books;
+	const meta = (await fetchJson(`${HELLOAO_API}/${api}/books.json`, stop)).books;
 	const byId = new Map(meta.map((b) => [b.id, b]));
 	const suffix = anchor ? "" : ` (${trans})`;
 	const bookSuffix = ` (${trans})`;
@@ -686,7 +1553,7 @@ async function importTranslation(app, spec, onProgress) {
 					const ch = next++;
 					const chPath = `Bible/${trans}/${book}/${book} ${ch}${suffix}.md`;
 					if (app.vault.getAbstractFileByPath(normalizePath(chPath))) { skipped++; continue; }
-					const d = await fetchJson(`${HELLOAO_API}/${api}/${info.id}/${ch}.json`);
+					const d = await fetchJson(`${HELLOAO_API}/${api}/${info.id}/${ch}.json`, stop);
 					const lines = [
 						"---",
 						`tags: [bible, bible/${trans.toLowerCase()}, bible/chapter]`,
@@ -708,6 +1575,7 @@ async function importTranslation(app, spec, onProgress) {
 						lines.push(`**${item.number}** ${text} ^${item.number}`, "");
 						verses++;
 					}
+					checkStop(stop);
 					if (await writeIfAbsent(app, chPath, lines.join("\n"))) wrote++;
 				}
 			};
@@ -716,6 +1584,7 @@ async function importTranslation(app, spec, onProgress) {
 			const settled = await Promise.allSettled([worker(), worker(), worker(), worker()]);
 			const bad = settled.find((s) => s.status === "rejected");
 			if (bad) throw bad.reason;
+			checkStop(stop);
 
 			// Book-level note — the parser ignores it (no chapter number), links use
 			// it. Written only after every chapter landed, so its presence doubles as
@@ -742,6 +1611,7 @@ async function importTranslation(app, spec, onProgress) {
 			done++;
 			consecutiveFailures = 0;
 		} catch (e) {
+			if (e && e.stopped) throw e;
 			failed.push(book);
 			if (++consecutiveFailures >= 3) {
 				const err = new Error(
@@ -763,25 +1633,29 @@ async function importTranslation(app, spec, onProgress) {
  * the next resume. Returns the build result plus human-readable problems;
  * an empty problems list means setup is finished and the ticket can go.
  */
-async function runSetupPipeline(app, htmlPath, pending, onProgress, layers, settings) {
+async function runSetupPipeline(app, htmlPath, pending, onProgress, layers, settings, stop) {
+	// Before the downloads, not after minutes of them.
+	const badPath = await pagePathProblem(app, htmlPath);
+	if (badPath) throw new Error(badPath);
 	const problems = [];
 	for (const spec of pending) {
 		try {
-			const r = await importTranslation(app, spec, onProgress);
+			const r = await importTranslation(app, spec, onProgress, stop);
 			if (r.failed.length) problems.push(`${spec.trans}: ${r.failed.join(", ")} incomplete`);
 			else onProgress?.(`${spec.trans}: done — ${r.verses.toLocaleString()} verses.`);
 		} catch (e) {
+			if (e && e.stopped) throw e;
 			problems.push(e && e.message ? e.message : String(e));
 		}
 	}
 	// `settings` is how the tag/fingerprint survive the run; without it the template
 	// is still ensured, just not remembered (callers that pass nothing get the old
 	// fetch-if-missing behaviour rather than silently skipping the template).
-	const r = await ensureTemplate(app, settings || {}, onProgress);
+	const r = await ensureTemplate(app, settings || {}, onProgress, stop);
 	if (r === "kept-local") problems.push(`Your edited ${TEMPLATE_PATH} was kept — delete it to take the ${VAULT_TAG} version.`);
 	if (r === "kept-unverified") problems.push(`The ${VAULT_TAG} search template didn't match this release's checksum, so your current one was kept.`);
 	onProgress?.("Building the search page…");
-	const built = await buildSearchIndex(app, htmlPath, onProgress, layers);
+	const built = await buildSearchIndex(app, htmlPath, onProgress, layers, stop, settings);
 	return { built, problems };
 }
 
@@ -1155,7 +2029,7 @@ async function readCommentaryIndexMeta(app) {
  * Extras step offers this when a vault has no church-history data of its own.
  * Validates the shape before writing so a stray 404 HTML body can't land as data;
  * returns the number of calendar days written. */
-async function downloadOnThisDayPack(app) {
+async function downloadOnThisDayPack(app, stop, settings, update, check) {
 	const res = await fetchPinned(ONTHISDAY_PACK_URL);
 	const status = res.status ?? 200;
 	if (status >= 400) throw new Error(`On This Day pack not available (HTTP ${status}).`);
@@ -1166,9 +2040,11 @@ async function downloadOnThisDayPack(app) {
 	if (!days.length || !/^\d{2}-\d{2}$/.test(days[0])) {
 		throw new Error("On This Day pack has an unexpected shape — nothing written.");
 	}
+	if (check) await check();
+	checkStop(stop);
 	const packPath = normalizePath(ONTHISDAY_PACK_PATH);
 	await ensureFolder(app, packPath.split("/").slice(0, -1).join("/"));
-	await writeVaultText(app, packPath, JSON.stringify(pack));
+	await writeVaultText(app, packPath, bodyText(res));
 	return days.length;
 }
 
@@ -1201,7 +2077,7 @@ async function buildChurchHistoryFromVault(app) {
  * Extras step offers it when the vault has no denomination data of its own.
  * Validates the { eras, families, nodes } shape before writing; returns the
  * number of tree nodes written. */
-async function downloadChurchHistoryPack(app) {
+async function downloadChurchHistoryPack(app, stop, settings, update, check) {
 	const res = await fetchPinned(CHURCHHISTORY_PACK_URL);
 	const status = res.status ?? 200;
 	if (status >= 400) throw new Error(`Church History pack not available (HTTP ${status}).`);
@@ -1211,9 +2087,11 @@ async function downloadChurchHistoryPack(app) {
 	if (!chShapeOk(pack)) {
 		throw new Error("Church History pack has an unexpected shape — nothing written.");
 	}
+	if (check) await check();
+	checkStop(stop);
 	const packPath = normalizePath(CHURCHHISTORY_PACK_PATH);
 	await ensureFolder(app, packPath.split("/").slice(0, -1).join("/"));
-	await writeVaultText(app, packPath, JSON.stringify(pack));
+	await writeVaultText(app, packPath, bodyText(res));
 	return pack.nodes.length;
 }
 
@@ -1230,7 +2108,7 @@ async function downloadChurchHistoryPack(app) {
  * number of entries written. */
 const lexShapeOk = (p) => Array.isArray(p) && p.length > 1000 &&
 	p.every((r) => Array.isArray(r) && r.length === 8 && /^[GH]\d+$/.test(r[0]));
-async function downloadLexiconPack(app) {
+async function downloadLexiconPack(app, stop, settings, update, check) {
 	const res = await fetchPinned(LEXICON_PACK_URL);
 	const status = res.status ?? 200;
 	if (status >= 400) throw new Error(`Dictionary pack not available (HTTP ${status}).`);
@@ -1240,9 +2118,11 @@ async function downloadLexiconPack(app) {
 	if (!lexShapeOk(pack)) {
 		throw new Error("Dictionary pack has an unexpected shape — nothing written.");
 	}
+	if (check) await check();
+	checkStop(stop);
 	const packPath = normalizePath(LEXICON_PACK_PATH);
 	await ensureFolder(app, packPath.split("/").slice(0, -1).join("/"));
-	await writeVaultText(app, packPath, JSON.stringify(pack));
+	await writeVaultText(app, packPath, bodyText(res));
 	const hebrew = pack.filter((r) => r[0].charAt(0) === "H").length;
 	await writeVaultText(app, normalizePath(LEXICON_META_PATH), JSON.stringify({
 		n: pack.length, hebrew, greek: pack.length - hebrew,
@@ -1302,12 +2182,56 @@ const plateBodyShapeOk = (d) => !!d && (d.mime === "image/webp" || d.mime === "i
 const historyMapShapeOk = (d) => !!d && Array.isArray(d.ch) && Array.isArray(d.otd) &&
 	d.ch.every((r) => hmRowOk(r, 4)) && d.otd.every((r) => hmRowOk(r, 3));
 
-async function downloadMapsPack(app) {
+/* The map's newer packs. Each carries a version, and the page reads version 1. */
+const shaped = (d) => !!d && d.v === 1;
+const sizeOk = (d) => d.w > 0 && d.h > 0;
+const numbersOk = (a, n) => Array.isArray(a) && (n === undefined || a.length === n) && a.every(Number.isFinite);
+const placeDetailsShapeOk = (d) => shaped(d) && typeof d.h === "string" && !!d.a && typeof d.a === "object" &&
+	Array.isArray(d.g) && Array.isArray(d.m) && d.g.length > 100 && d.g.length === d.n && d.m.length === d.n;
+const landscapeShapeOk = (d) => shaped(d) && sizeOk(d) && numbersOk(d.b, 4) && plateBodyShapeOk(d);
+const roadsShapeOk = (d) => shaped(d) && Array.isArray(d.r) && d.r.length > 0 &&
+	d.r.every((x) => Array.isArray(x) && Number.isInteger(x[0]) && numbersOk(x[1]));
+const bordersShapeOk = (d) => shaped(d) && d.q > 0 && Array.isArray(d.eras) && Array.isArray(d.arcs) && d.arcs.every((a) => numbersOk(a)) &&
+	Array.isArray(d.maps) && d.maps.length > 0 &&
+	d.maps.every((m) => m && typeof m.id === "string" && typeof m.t === "string" && Number.isInteger(m.e) && Array.isArray(m.b) && Array.isArray(m.r));
+const modelPicturesShapeOk = (d) => shaped(d) && sizeOk(d) && d.big > 0 && d.small > 0 && numbersOk(d.foot, 2) &&
+	Array.isArray(d.cells) && d.cells.length > 0 && plateBodyShapeOk(d);
+const modelsShapeOk = (d) => shaped(d) && typeof d.h === "string" && Array.isArray(d.at) && Array.isArray(d.x) &&
+	Array.isArray(d.e) && d.e.length > 0 && d.e.every((e) => e && typeof e.id === "string" && typeof e.k === "string" && typeof e.t === "string");
+
+/* Writes all of `files`, or none: some only make sense beside each other (the place
+ * details and the models count places by their row in mp.json). When one cannot be
+ * written, those before it are put back as they were. */
+async function writeTogether(app, files) {
+	const before = [];
+	for (const { path } of files) {
+		// On disk but not listed yet (still syncing in): only the adapter can see it.
+		try { before.push({ path, text: vaultFileAt(app, path) ? await readVaultText(app, path) : await app.vault.adapter.exists(path) ? await app.vault.adapter.read(path) : null }); }
+		catch (e) { throw new Error(`${path} can't be read yet. It may still be syncing, so nothing was changed. Try again in a moment.`); }
+	}
+	let begun = 0;
+	try {
+		for (const { path, text } of files) { begun++; await writeVaultText(app, path, text); }
+	} catch (e) {
+		let left = false;
+		for (const { path, text } of before.slice(0, begun).reverse()) {
+			try {
+				const f = vaultFileAt(app, path);
+				if (text !== null) await writeVaultText(app, path, text);
+				else if (f) await app.vault.delete(f);
+			} catch (x) { if (path !== files[begun - 1].path) left = true; console.warn(`Bible Search: ${path} couldn't be put back —`, x); }
+		}
+		if (left) throw new Error(`${e && e.message || e}. Some map files are new and some are old now. Download the maps again when there is room.`);
+		throw e;
+	}
+}
+
+async function downloadMapsPack(app, stop, settings, update, check) {
 	const fetchJsonPack = async (url, label) => {
 		const res = await fetchPinned(url);
 		const status = res.status ?? 200;
 		if (status >= 400) throw new Error(`${label} not available (HTTP ${status}).`);
-		try { return res.json ?? JSON.parse(res.text); }
+		try { return { data: res.json ?? JSON.parse(res.text), text: bodyText(res) }; }
 		catch { throw new Error(`${label} was not valid JSON.`); }
 	};
 	// Fetch and validate ALL of them before writing ANY of them. They gate
@@ -1315,12 +2239,15 @@ async function downloadMapsPack(app) {
 	// — it just would not be the thing the button promised.
 	const got = [];
 	for (const f of MAP_PACK_FILES) {
-		const data = await fetchJsonPack(f.url, f.label);
+		checkStop(stop);
+		const { data, text } = await fetchJsonPack(f.url, f.label);
 		if (!f.check(data)) throw new Error(`${f.label} has an unexpected shape — nothing written.`);
-		got.push({ f, data });
+		got.push({ f, data, text });
 	}
+	if (check) await check();
+	checkStop(stop);
 	await ensureFolder(app, normalizePath(DATA_PATH));
-	for (const { f, data } of got) await writeVaultText(app, normalizePath(f.path), JSON.stringify(data));
+	await writeTogether(app, got.map(({ f, text }) => ({ path: normalizePath(f.path), text })));
 	return got[0].data.p.length;
 }
 
@@ -1333,7 +2260,7 @@ async function downloadMapsPack(app) {
  * halfway leaves a vault with some unreferenced files and no plates tab — invisible,
  * and repaired by pressing the button again. Writing the index first would instead
  * leave a shelf of plates that open onto an error. */
-async function downloadPlatesPack(app) {
+async function downloadPlatesPack(app, stop, settings, update, check) {
 	const res = await fetchPinned(PLATES_INDEX_URL);
 	const status = res.status ?? 200;
 	if (status >= 400) throw new Error(`Plates pack not available (HTTP ${status}).`);
@@ -1344,6 +2271,10 @@ async function downloadPlatesPack(app) {
 
 	await ensureFolder(app, normalizePath(DATA_PATH));
 	for (const p of index.plates) {
+		checkStop(stop);
+		// About half a megabyte each, so an update fetches only the plates that changed.
+		const have = vaultFileAt(app, normalizePath(platePartPath(p.i)));
+		if (have && await app.vault.readBinary(have).then((b) => sha256Hex(new Uint8Array(b)), () => "") === PINNED_SHA256[`data/plate-${p.i}.json`]) continue;
 		const r = await fetchPinned(platePartUrl(p.i));
 		const st = r.status ?? 200;
 		if (st >= 400) throw new Error(`Plate ${p.i} not available (HTTP ${st}) — nothing added.`);
@@ -1351,9 +2282,13 @@ async function downloadPlatesPack(app) {
 		try { body = r.json ?? JSON.parse(r.text); }
 		catch { throw new Error(`Plate ${p.i} was not valid JSON — nothing added.`); }
 		if (!plateBodyShapeOk(body)) throw new Error(`Plate ${p.i} has an unexpected shape — nothing added.`);
-		await writeVaultText(app, normalizePath(platePartPath(p.i)), JSON.stringify(body));
+		if (check) await check(platePartPath(p.i));
+		checkStop(stop);
+		await writeVaultText(app, normalizePath(platePartPath(p.i)), bodyText(r));
 	}
-	await writeVaultText(app, normalizePath(PLATES_INDEX_PATH), JSON.stringify(index));
+	if (check) await check(PLATES_INDEX_PATH);
+	checkStop(stop);
+	await writeVaultText(app, normalizePath(PLATES_INDEX_PATH), bodyText(res));
 	return index.plates.length;
 }
 
@@ -1363,8 +2298,13 @@ async function downloadPlatesPack(app) {
  * with no "..", no absolute or drive-letter form, and no backslash — normalizePath
  * alone would not stop a "Prayers/../.obsidian/plugins/x/main.js" from escaping the
  * folder. A note that already exists is left alone, so a re-download never clobbers
- * a prayer the user has edited. Returns the number of notes actually written. */
-async function downloadPrayersPack(app) {
+ * a prayer the user has edited. Returns the number of notes actually written.
+ *
+ * With `update`, a note that is still as it was downloaded is brought up to date; one
+ * the reader has changed is kept and counted in `update.kept`, and one they have
+ * deleted stays deleted. `settings.prayerNotes` (path → fingerprint as downloaded) is
+ * what tells them apart, PRAYERS_BEFORE_RECORDS when there is none. */
+async function downloadPrayersPack(app, stop, settings, update) {
 	const res = await fetchPinned(PRAYERS_PACK_URL);
 	const status = res.status ?? 200;
 	if (status >= 400) throw new Error(`Prayers pack not available (HTTP ${status}).`);
@@ -1386,22 +2326,234 @@ async function downloadPrayersPack(app) {
 	if (!notes.every((n) => n && safe(n.path) && typeof n.body === "string")) {
 		throw new Error("Prayers pack contains an unexpected note path — nothing written.");
 	}
+	const known = (settings && settings.prayerNotes) || {};
+	const asDownloaded = (p, body) => known[p] === fingerprint(body) ||
+		prayerListed("last", p + "\n" + body) || prayerListed("earlier", p + "\n" + body);
+	const note = (p, body) => { known[p] = fingerprint(body); };
 	let written = 0;
 	for (const n of notes) {
+		checkStop(stop);
 		const p = normalizePath(n.path);
 		// Re-check after normalizePath: it is the value actually written to.
 		if (!p.startsWith(PRAYERS_FOLDER + "/") || p.split("/").includes("..")) continue;
-		if (app.vault.getAbstractFileByPath(p)) continue;   // never clobber an edited prayer
+		const have = app.vault.getAbstractFileByPath(p);
+		if (have && !(update && have instanceof TFile)) continue;   // never clobber an edited prayer
+		if (have) {
+			let before;
+			const after = await app.vault.process(have, (body) => { before = body; return asDownloaded(p, body) ? n.body : body; });
+			if (after !== n.body) { update.kept++; continue; }
+			note(p, n.body);
+			if (before !== n.body) written++;
+			continue;
+		}
+		if (update && (hasOwn(known, p) || prayerListed("paths", p))) continue;
 		await ensureFolder(app, p.split("/").slice(0, -1).join("/"));
 		await app.vault.create(p, n.body);
+		note(p, n.body);
 		written++;
+	}
+	if (settings) {
+		settings.prayerNotes = known;
+		recordPack(settings, PRAYERS_REL, PINNED_SHA256[PRAYERS_REL]);
 	}
 	return written;
 }
 
-async function buildSearchIndex(app, htmlPath, onProgress, layers) {
+
+/* ── keeping downloaded extras current ───────────────────────────────────────
+ * Each extra is written exactly as it was downloaded, and `settings.packs` records
+ * which version that was: vault path → the pin it had. So a file on disk is one of
+ *   the pinned file        its hash is the pin: nothing to do
+ *   an earlier version     its hash is the recorded one: safe to replace
+ *   a later version        its hash is the recorded one, and `settings.packTags` says it
+ *                          came with a later tag than ours: another device, whose plugin
+ *                          is newer, brought it. Left alone
+ *   anything else          the reader changed it, or another tool made it: replaced
+ *                          only after saying so
+ * Extras downloaded before there was a record are known by this list: every version
+ * published up to v1.2.47, the start of each SHA-256. It is complete. Later versions
+ * are recorded when they are downloaded, so nothing is ever added here. */
+const PUBLISHED_BEFORE_RECORDS = {
+	"data/allotments.json": "8fa44d7c48c97007",
+	"data/basemap-world.json": "1bed2719f36baafd 6115947df678db8e",
+	"data/basemap.json": "3ae75df6b98f8e31 0fff3fa9d15a370d de8d45688d51228f",
+	"data/church-history.json": "09155b6d3a33cdd9 508d1119af5bdadb 0ef1072d23785206 57caf3005c59385b 2bb6dfddd400c319",
+	"data/history-map.json": "4bd930e2da33968e",
+	"data/journeys.json": "fcf04d4546e42f55",
+	"data/lexicon.json": "f2e91403cb2185a6",
+	"data/on-this-day.json": "eaa57a2124d03ae5 0dca9e0deee64b84 6348f19b311d3175",
+	"data/places-map.json": "7e827f2bf92069e4",
+	"data/plate-0.json": "1c0c9bb6de96f6c2",
+	"data/plate-1.json": "aa03370c34b8f85a",
+	"data/plate-2.json": "7aa3038f2076437b",
+	"data/plate-3.json": "0feea12e6b627a29",
+	"data/plate-4.json": "ed3dfed954736ddf",
+	"data/plate-5.json": "0ef719b3a4c4fd5a",
+	"data/plate-6.json": "e83ee77a202c0c18",
+	"data/plate-7.json": "894edee5d68de987",
+	"data/plate-8.json": "6a386567df007582",
+	"data/plate-9.json": "97da3a45459a2d2a",
+	"data/plates.json": "e908223f1bf7126d",
+};
+/* The same for the prayers, which arrive as notes rather than one file: fingerprints of
+ * every published path, and of path + body in the last version and the one before. */
+const PRAYERS_BEFORE_RECORDS = {
+	pin: "977c960282368a3fd41ba2592833ec0090da0fd152822831368ec36ab967e644",
+	paths:
+		"e70ad8e3162b785bd5ec05e8d46243ffe015dc949a7dcf19c376be20e6f85d640b5352f8b9b78354bd56e56338639570" +
+		"9a2cd061cdffb5025346fbb3040041286449f05554c3e1080274573b4688d04b2f40e3e415539dcecaba7b1805fa074d" +
+		"bc8094e414240469a0a88dfce92d29585909f5d61a85221ea66dd4884c6b95ce245f7b05fd84029890ae9bcf605f3203" +
+		"3ffd61a69fea0afb28623eb6abbd949a5867329c73dd181fb56f216a850ff359fac3386bef0437cd0258bbe8c9eb121d" +
+		"5dd868ee8ad9cb7b1bbc1e7b330d0947dca0af019221f9a8d8de02206880ffe745601483deac3fe96b862b476517fdad" +
+		"68ae3270c0a1d39595dfc7a029417656a2481f13be1b97255bebf2fbfa94a2f0513b34e034053528b98c6698c7055684" +
+		"955ddbf7b915f548d46405f684b95c4a51392e4e6aac2cbf01a4b96d729c01b1",
+	last:
+		"31d232cece6adde0f50202efb8b23581a4ce0d49d94a573ec2db1165b399391d3552fbd951d7bf33c002bde52911084d" +
+		"72855c4ed396d7a2bc051fd2156c5bb0144091b9f1cfe3059d9f52e3391cff8430587175c4f9cb0e1e0471473f124875" +
+		"e41c0594293cc815c8057785e5def3bec04a808520354c6d3472a5c6b064370afa9c25b62419fac39dcb1908fc1311e5" +
+		"7c3dba61b86bbc278e9e93eb48a29957a2845cb5058cefb5b74c2ba24b3fbcf4950da3c21015034db1075bd1ce98491b" +
+		"e4bec6472fe0e8d4148adcf096d3da56e6e6038d57e13c7bd1b82eaf8092ee103c39cccc88aba04a06297414f0ed6301" +
+		"0ff5cebb5678bf285952078bac48250245d98ffedc8b72f5afdfc9446ed0991779481d2da7282bc0ea60eeaec2feb5b6" +
+		"7c962a4c8c2a18d5221f5391e1c1224023dde17a3c6a72fd1708a16dd36bf90f",
+	earlier:
+		"b344240b4aa80eb8202cec70855f72b7cc6eedd92b7d60315a32a8420187367f05f53227eeeb830d66183e23849e3915" +
+		"0ff3cd2777d30883eab20da09d9d95c3c55606a7907a218e4f21a3516794f5e795a111f85995fb3ea1f815bdf859b957",
+};
+const prayerSets = {};
+const prayerListed = (list, text) => {
+	const set = prayerSets[list] || (prayerSets[list] = new Set(PRAYERS_BEFORE_RECORDS[list].match(/.{8}/g)));
+	return set.has(fingerprint(text).padStart(8, "0"));
+};
+
+const PRAYERS_REL = "data/prayers.json";
+const relOf = (url) => url.slice(RAW.length + 1);
+/* `needs` are the files without which the extra counts as not installed; `files` all
+ * that it writes and that have a pin. `dl` returns a count for `done`. */
+const EXTRA_PACKS = [
+	{ key: "onthisday", name: "On This Day", needs: [ONTHISDAY_PACK_PATH],
+		files: () => [{ path: ONTHISDAY_PACK_PATH, rel: relOf(ONTHISDAY_PACK_URL) }],
+		dl: downloadOnThisDayPack, done: (n) => `On This Day pack added — ${n} calendar days.` },
+	{ key: "churchhistory", name: "Church History", needs: [CHURCHHISTORY_PACK_PATH],
+		files: () => [{ path: CHURCHHISTORY_PACK_PATH, rel: relOf(CHURCHHISTORY_PACK_URL) }],
+		dl: downloadChurchHistoryPack, done: (n) => `Church History pack added — ${n} branches.` },
+	{ key: "words", name: "Dictionary", needs: [LEXICON_PACK_PATH, LEXICON_META_PATH],
+		files: () => [{ path: LEXICON_PACK_PATH, rel: relOf(LEXICON_PACK_URL) }],
+		dl: downloadLexiconPack, done: (n) => `Dictionary added — ${n.toLocaleString()} Hebrew and Greek words.` },
+	{ key: "places", name: "Maps", needs: [MAPS_PACK_PATH, BASEMAP_PACK_PATH],
+		files: () => MAP_PACK_FILES.map((f) => ({ path: f.path, rel: relOf(f.url) })),
+		dl: downloadMapsPack, done: (n) => `Maps added — ${n.toLocaleString()} places, and the basemap they are drawn on.` },
+	{ key: "plates", name: "Atlas plates", needs: [PLATES_INDEX_PATH],
+		tip: "Ten period maps from Shepherd's Historical Atlas (1911, public domain) — about 5 MB",
+		files: () => [{ path: PLATES_INDEX_PATH, rel: relOf(PLATES_INDEX_URL) }].concat(Object.keys(PINNED_SHA256)
+			.map((rel) => /^data\/plate-(\d+)\.json$/.exec(rel)).filter(Boolean)
+			.map((m) => ({ path: platePartPath(m[1]), rel: m[0] }))),
+		dl: downloadPlatesPack, done: (n) => `Plates added — ${n} period maps from Shepherd's atlas.` },
+	{ key: "prayers", name: "Prayers", needs: [], files: () => [],
+		dl: downloadPrayersPack, done: (n) => `Prayers added — ${n} notes in Prayers/.` },
+];
+const packRecord = (settings) => settings.packs || (settings.packs = {});
+// path → { pin, tag }: the vault version the file with that pin came with. Older plugins
+// write `packs` without it, so a tag counts only beside the pin it was written for.
+const packTags = (settings) => settings.packTags || (settings.packTags = {});
+const isLater = (settings, at, pin) => {
+	const t = packTags(settings)[at];
+	return !!t && t.pin === pin && isOlderTag(VAULT_TAG, t.tag);
+};
+// The vault has, or is about to be synced, a later version's file that is not ours.
+const laterRecord = (settings, at, pin) => {
+	const recorded = packRecord(settings)[at];
+	return !!recorded && recorded !== pin && isLater(settings, at, recorded);
+};
+function recordPack(settings, at, pin) {
+	packRecord(settings)[at] = pin;
+	if (!isLater(settings, at, pin)) packTags(settings)[at] = { pin, tag: VAULT_TAG };
+}
+
+// "absent" | "current" | "old" (untouched, a newer version is pinned) | "newer" (one of its
+// files came with a later version than ours, so all of it stays) | "edited" |
+// "unreadable" (still syncing). Reads a file only when the record does not already say it
+// is the pinned version, unless the extra is "old": an update writes all its files, so
+// then `all` of them are read. With `all`, an extra with files missing is not "absent":
+// it is asked just before writing, and those that are there may have been changed.
+async function packState(app, settings, pack, all) {
+	if (pack.key === "prayers") return prayersState(app, settings, all);
+	if (!all && !pack.needs.every((p) => vaultFileAt(app, normalizePath(p)))) return "absent";
+	const record = packRecord(settings);
+	let old = false, edited = false;
+	for (const { path, rel } of pack.files()) {
+		const pin = PINNED_SHA256[rel], at = normalizePath(path);
+		if (laterRecord(settings, at, pin)) return "newer";   // also while its file is still to come
+		const file = vaultFileAt(app, at);
+		if (!file) { old = true; continue; }        // a file the extra has gained since
+		if (record[at] === pin && !all) continue;
+		let hash;
+		try { hash = await sha256Hex(new Uint8Array(await app.vault.readBinary(file))); }
+		catch (e) { return "unreadable"; }           // ask again next time
+		if (hash === pin) recordPack(settings, at, pin);
+		else if (isLater(settings, at, hash)) return "newer";
+		else if (hash === record[at] || (PUBLISHED_BEFORE_RECORDS[rel] || "").split(" ").includes(hash.slice(0, 16))) old = true;
+		else edited = true;
+	}
+	if (old && !edited && !all) return packState(app, settings, pack, true);
+	return edited ? "edited" : old ? "old" : "current";
+}
+// Refuses to go on when a file the extra is about to replace was changed, came with a later
+// version, or cannot be looked at. The error says which: { edited }, { newer } or
+// { unreadable }. `only` names one file, for an extra that is written file by file.
+async function checkPack(app, settings, pack, only) {
+	const files = () => pack.files().filter((f) => !only || f.path === only);
+	const state = await packState(app, settings, { ...pack, files }, true);
+	if (state !== "edited" && state !== "unreadable" && state !== "newer") return;
+	const e = new Error(state === "edited"
+		? `The ${pack.name} files were changed, so they were kept.`
+		: state === "newer" ? `${pack.name} was kept, because it comes from a newer version of Bible Search. Update the plugin on this device.`
+		: `The ${pack.name} files can't be read yet. They may still be syncing, so nothing was changed. Try again in a moment.`);
+	e[state] = true;
+	throw e;
+}
+/* Notes are never "edited" as a whole: an update goes note by note (see
+ * downloadPrayersPack). Without a record, the notes count as downloaded only if at
+ * least one is still a published one — a reader may keep a Prayers folder of their own. */
+async function prayersState(app, settings, all) {
+	const record = packRecord(settings), pin = PINNED_SHA256[PRAYERS_REL];
+	const notes = app.vault.getMarkdownFiles().filter((f) => f.path.startsWith(PRAYERS_FOLDER + "/"));
+	if (!notes.length && !all) return "absent";
+	if (laterRecord(settings, PRAYERS_REL, pin)) return "newer";    // also while the notes are still to come
+	if (!notes.length) return "absent";
+	if (record[PRAYERS_REL]) return record[PRAYERS_REL] === pin ? "current" : "old";
+	let last = false;
+	for (const f of notes) {
+		if (!prayerListed("paths", f.path)) continue;
+		let text;
+		try { text = f.path + "\n" + await app.vault.cachedRead(f); } catch (e) { return "unreadable"; }
+		if (prayerListed("earlier", text)) return "old";
+		if (prayerListed("last", text)) last = true;
+	}
+	if (!last) return "absent";
+	return pin === PRAYERS_BEFORE_RECORDS.pin ? "current" : "old";
+}
+
+/* The page says which template it was built from in its last line. Pages built before
+ * that did not; settings.pageTag remembers for them. */
+const pageMark = (tag) => `\n<!-- bible-search-template ${tag} -->\n`;
+const markOf = (buf) => {
+	const end = new TextDecoder().decode(new Uint8Array(buf).slice(-80));
+	const m = /<!-- bible-search-template (v[\d.]+) -->\s*$/.exec(end);
+	return m ? m[1] : null;
+};
+// Older only: a page synced from a device with a newer plugin is not to be put back.
+function isOlderTag(tag, than) {
+	const n = (t) => (/^v(\d+)\.(\d+)\.(\d+)$/.exec(t || "") || [0, 0, 0, 0]).slice(1).map(Number);
+	const a = n(tag), b = n(than), i = a.findIndex((x, k) => x !== b[k]);
+	return i !== -1 && a[i] < b[i];
+}
+
+// `settings`, when given, is told which template the page now comes from.
+async function buildSearchIndex(app, htmlPath, onProgress, layers, stop, settings) {
 	const vault = app.vault;
-	const { translations } = surveyTranslations(app);
+	const badPath = await pagePathProblem(app, htmlPath);
+	if (badPath) throw new Error(badPath);
+	const { translations, anchor } = surveyTranslations(app);
 	if (!translations.length) {
 		throw new Error("No Bible text found under Bible/ — download or import a translation first.");
 	}
@@ -1531,8 +2683,10 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 	// text is static, so routine rebuilds stop pushing ~17 MB through iCloud
 	// sync. Sidecars for translations that left the vault are removed.
 	onProgress?.("Writing translation data…");
+	checkStop(stop);
 	await ensureFolder(app, DATA_PATH);
 	for (const t of translations) {
+		checkStop(stop);
 		const p = normalizePath(`${DATA_PATH}/bd-${t}.json`);
 		const json = JSON.stringify(data[t]);
 		const f = vault.getAbstractFileByPath(p);
@@ -1541,7 +2695,7 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 			// Obsidian's read cache just to compare it. Unreadable → rewrite.
 			let prevJson = null;
 			try { prevJson = await vault.read(f); } catch (e) { /* rewrite */ }
-			if (prevJson !== json) await vault.process(f, () => json);
+			if (prevJson !== json) await writeVaultText(app, f.path, json);
 		} else {
 			await vault.create(p, json);
 		}
@@ -1556,6 +2710,7 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 		}
 	}
 
+	checkStop(stop);
 	// The article bodies, in the order of the "ad" rows the page carries.
 	const abPath = normalizePath(`${DATA_PATH}/ab.json`);
 	const abFile = vault.getAbstractFileByPath(abPath);
@@ -1564,7 +2719,7 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 		if (abFile instanceof TFile) {
 			let prev = null;
 			try { prev = await vault.read(abFile); } catch (e) { /* rewrite */ }
-			if (prev !== json) await vault.process(abFile, () => json);
+			if (prev !== json) await writeVaultText(app, abFile.path, json);
 		} else {
 			await vault.create(abPath, json);
 		}
@@ -1606,7 +2761,7 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 	   tagged text vendored outside the vault, which neither builder can reach), so
 	   an in-app rebuild must leave them exactly as it found them — which is also
 	   why the stale-sidecar sweep further up is scoped to bd-* alone. */
-	const STUDY = { xr: false, xa: false, bx: false, mp: false, bm: false, bw: false, jr: false, hm: false, al: false, pl: false, il: [], cm: [] };
+	const STUDY = { xr: false, xa: false, bx: false, mp: false, bm: false, bw: false, jr: false, hm: false, al: false, pl: false, mg: false, rl: false, rw: false, rd: false, rm: false, me: false, mi: false, il: [], cm: [] };
 	const studyDir = vault.getAbstractFileByPath(normalizePath(DATA_PATH));
 	if (studyDir instanceof TFolder) {
 		for (const c of studyDir.children) {
@@ -1627,6 +2782,11 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 			   one at a time when a reader opens that plate, so listing them here would
 			   claim the page loads megabytes it never touches. */
 			if (c.name === "pl.json") { STUDY.pl = on("places"); continue; }
+			/* The Atlas's own packs: site grades, the two relief images, Roman roads,
+			   kingdoms and little models. Each
+			   is optional — without them the same map draws flat and ungraded. */
+			const at = c.name.match(/^(mg|rl|rw|rd|rm|me|mi)\.json$/);
+			if (at) { STUDY[at[1]] = on("places"); continue; }
 			const il = c.name.match(/^il-(\d+)\.json$/);
 			if (il && on("interlinear")) { STUDY.il.push(Number(il[1])); continue; }
 			const cm = c.name.match(/^cm-(\d+)\.json$/);
@@ -1635,6 +2795,8 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 	}
 	STUDY.il.sort((a, b) => a - b);
 	STUDY.cm.sort((a, b) => a - b);
+	// Which translation's chapter notes are named plainly ("Ruth 1"), for the page's links.
+	STUDY.plain = anchor;
 
 	let html = await vault.cachedRead(templateFile);
 	html = html.replace("__DATA_SCRIPTS__", () => dataScripts)
@@ -1655,13 +2817,18 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 		.replace("__SELF_CONTAINED__", () => "Works offline inside Obsidian — verse text loads from the vault, so this file needs the Bible Search plugin.")
 		.replace("__GENERATED__", () => new Date().toISOString().slice(0, 10));
 
+	const tag = settings && settings.templateTag;
+	if (tag) html += pageMark(tag);
+
 	const outPath = normalizePath(htmlPath);
 	const existing = vault.getAbstractFileByPath(outPath);
-	if (existing instanceof TFile) await vault.process(existing, () => html);
+	checkStop(stop);
+	if (existing instanceof TFile) await writeVaultText(app, existing.path, html);
 	else {
 		await ensureFolder(app, outPath.split("/").slice(0, -1).join("/"));
 		await vault.create(outPath, html);
 	}
+	if (settings) { settings.pageTag = tag || null; settings.extrasWaiting = false; }
 	const verses = translations.reduce((n, t) => n + data[t].length, 0);
 	return {
 		translations, verses, bytes: html.length,
@@ -1670,6 +2837,12 @@ async function buildSearchIndex(app, htmlPath, onProgress, layers) {
 		churchhistory: CH_NODES,
 	};
 }
+
+const andList = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " and " + a[a.length - 1]);
+const keptTemplate = (t) => (t === "adopted"
+	? `The search template in this vault (${TEMPLATE_PATH}) was kept, because there is no record of where it came from.`
+	: `Your edited search template (${TEMPLATE_PATH}) was kept.`) +
+	` To take the ${VAULT_TAG} version, delete it and run “Rebuild search index”.`;
 
 class OnboardingWizard extends Modal {
 	constructor(app, plugin) {
@@ -1693,7 +2866,7 @@ class OnboardingWizard extends Modal {
 
 	steps() {
 		return this.mode === "connect"
-			? ["welcome", "locate", "existing", "extras", "prefs", "finish"]
+			? ["welcome", "locate", "existing", "bibles", "extras", "prefs", "finish"]
 			: ["welcome", "locate", "status", "bibles", "extras", "prefs", "finish"];
 	}
 
@@ -1729,13 +2902,28 @@ class OnboardingWizard extends Modal {
 			.onClick(() => this.next()));
 	}
 
+	// One tap at a time: checking the page path takes a moment, and a second tap in it
+	// would skip a step.
 	async next() {
+		if (this._stepping) return;
+		this._stepping = true;
+		try { await this.advance(); } finally { this._stepping = false; }
+	}
+
+	async advance() {
 		const step = this.steps()[this.stepIdx];
 		if (step === "locate") {
 			const path = normalizePath((this.data.htmlPath || "").trim());
 			if (!path || path === "/") { new Notice("Enter a vault path for the search HTML."); return; }
+			const at = this.stepIdx;
+			const bad = await pagePathProblem(this.app, path);
+			if (this.stepIdx !== at) return;   // Back was pressed meanwhile
+			if (bad) { new Notice(bad, 10000); return; }
 			this.data.htmlPath = path;
-			this.mode = this.detectExisting(path) ? "connect" : "create";
+			const mode = this.detectExisting(path) ? "connect" : "create";
+			// With a page already there, a Bible is added only when the reader picks it.
+			if (mode !== this.mode) this.data.downloads = Object.fromEntries(DOWNLOADABLE.map((d) => [d.trans, mode === "create" && d.picked]));
+			this.mode = mode;
 		}
 		if (step === "finish") { await this.apply(); return; }
 		this.stepIdx++;
@@ -1822,7 +3010,7 @@ class OnboardingWizard extends Modal {
 		c.createEl("p", {
 			text:
 				`Found "${this.data.htmlPath}"${size} — connecting to it. ` +
-				"Nothing in the vault is touched; the next step just confirms a preference.",
+				"It is rebuilt when you add a Bible, download or update an extra, or change which layers it includes.",
 		});
 	}
 
@@ -1855,16 +3043,17 @@ class OnboardingWizard extends Modal {
 		const s = this.surveyVault();
 		c.createEl("p", {
 			text:
-				"Download Bible text now? These translations are public domain — free to store " +
-				"whole in your vault. The wizard downloads them and builds the search page, no " +
+				(this.mode === "connect" ? "Add another Bible?" : "Download Bible text now?") + " These translations are public domain (the KJV " +
+				"except in the UK, where Crown letters patent still control printing). The wizard downloads them and builds the search page, no " +
 				"other tools needed. Existing files are never overwritten.",
 		});
 		for (const d of DOWNLOADABLE) {
 			const complete = isTranslationComplete(this.app, d.trans);
 			const partial = !complete && s.translations.includes(d.trans);
-			if (partial) this.data.downloads[d.trans] = true;
+			const resume = partial && this.mode === "create";
+			if (resume) this.data.downloads[d.trans] = true;
 			new Setting(c)
-				.setName(d.label + (complete ? " — already in this vault" : partial ? " — partially downloaded, will resume" : ""))
+				.setName(d.label + (complete ? " — already in this vault" : resume ? " — partially downloaded, will resume" : partial ? " — partly in this vault" : ""))
 				.setDesc(d.desc)
 				.addToggle((t) => t
 					.setValue(complete ? false : this.data.downloads[d.trans])
@@ -1979,53 +3168,66 @@ class OnboardingWizard extends Modal {
 				.setName(L.label)
 				.setDesc(desc)
 				.addToggle((t) => t.setValue(this.data.layers[L.key]).onChange((v) => { this.data.layers[L.key] = v; }));
-			// The shareable layers — offer the pack download when absent.
-			const PACKS = {
-				onthisday:     { dl: downloadOnThisDayPack,     done: (n) => `On This Day pack added — ${n} calendar days.` },
-				churchhistory: { dl: downloadChurchHistoryPack, done: (n) => `Church History pack added — ${n} branches.` },
-				prayers:       { dl: downloadPrayersPack,       done: (n) => `Prayers added — ${n} notes in Prayers/.` },
-				words:         { dl: downloadLexiconPack,       done: (n) => `Dictionary added — ${n.toLocaleString()} Hebrew and Greek words.` },
-				places:        { dl: downloadMapsPack,          done: (n) => `Maps added — ${n.toLocaleString()} places, and the basemap they are drawn on.` },
-			};
+			const packOf = (key) => EXTRA_PACKS.find((p) => p.key === key);
 			/* Two packs live under the Maps toggle, and the second is offered whether
 			   or not the first has been taken: the plates need no basemap (they are
 			   photographs, not projections), so a vault can perfectly well have the
 			   atlas and nothing else. Hiding this until the vector maps arrived would
 			   gate 1911 scans behind a download they do not use. */
-			if (L.key === "places" && !this._platesPresent) {
-				setting.addButton((b) => b
-					.setButtonText("Download plates")
-					.setTooltip("Ten period maps from Shepherd's Historical Atlas (1911, public domain) — about 5 MB")
-					.onClick(async () => {
-						b.setButtonText("Downloading…").setDisabled(true);
-						try {
-							const n = await downloadPlatesPack(this.app);
-							this.data.layers.places = true;
-							new Notice(`Plates added — ${n} period maps from Shepherd's atlas.`);
-							this.renderStep();
-						} catch (e) {
-							new Notice(e && e.message ? e.message : String(e), 8000);
-							b.setButtonText("Download plates").setDisabled(false);
-						}
-					}));
+			if (L.key === "places") {
+				if (this._platesPresent) this.offerPackUpdate(setting, packOf("plates"));
+				else this.packButton(setting, packOf("plates"), "Download plates");
 			}
-			if (PACKS[L.key] && !present) {
-				setting.addButton((b) => b
-					.setButtonText("Download pack")
-					.onClick(async () => {
-						b.setButtonText("Downloading…").setDisabled(true);
-						try {
-							const n = await PACKS[L.key].dl(this.app);
-							this.data.layers[L.key] = true;
-							new Notice(PACKS[L.key].done(n));
-							this.renderStep(); // re-detect: now shows as present + on
-						} catch (e) {
-							new Notice(e && e.message ? e.message : String(e), 8000);
-							b.setButtonText("Download pack").setDisabled(false);
-						}
-					}));
-			}
+			// The shareable layers — offer the pack download when absent, its update when not.
+			const pack = packOf(L.key);
+			if (pack && present) this.offerPackUpdate(setting, pack);
+			else if (pack) this.packButton(setting, pack, "Download pack");
 		}
+	}
+
+	// `update` is given for an update. Either way, if files that are there are not as
+	// downloaded, the first press only warns.
+	packButton(setting, pack, label, update) {
+		let warned = false;
+		setting.addButton((b) => {
+			if (pack.tip) b.setTooltip(pack.tip);
+			b.setButtonText(label).onClick(async () => {
+				b.setButtonText("Downloading…").setDisabled(true);
+				try {
+					const n = await this.plugin.installPack(pack, update, warned);
+					// A layer the reader has switched off stays off when its files are updated.
+					if (!update) this.data.layers[pack.key === "plates" ? "places" : pack.key] = true;
+					new Notice(update
+						? `${pack.name} updated.` + (update.kept ? ` ${update.kept} notes were kept, because you changed them.` : "")
+						: pack.done(n));
+					this.renderStep(); // re-detect: now shows as present + on
+				} catch (e) {
+					if (e && e.edited) {
+						warned = true;
+						label = "Replace my version";
+						setting.setDesc(`The ${pack.name} files in this vault were changed, or were not made by this plugin. This replaces them, and what was changed is lost.`);
+						b.setButtonText(label).setDisabled(false);
+						return;
+					}
+					this.packFailed(e, b, label);
+				}
+			});
+		});
+	}
+
+	// Looking at the files takes a moment, so the button joins the row when it is known.
+	offerPackUpdate(setting, pack) {
+		this.plugin.packStates().then((states) => {
+			if (states[pack.key] === "old" || states[pack.key] === "edited") {
+				this.packButton(setting, pack, pack.key === "plates" ? "Update plates" : "Update pack", { kept: 0 });
+			}
+		}, (e) => console.warn("Bible Search: couldn't look at the extras —", e));
+	}
+
+	// A stopped download (see checkStop) is not a failure to tell the reader about.
+	packFailed(e, button, label) {
+		if (!(e && e.stopped)) new Notice(e && e.message ? e.message : String(e), 8000);
+		button.setButtonText(label).setDisabled(false);
 	}
 
 	render_prefs(c) {
@@ -2036,7 +3238,7 @@ class OnboardingWizard extends Modal {
 	}
 
 	render_finish(c) {
-		const pending = this.mode === "create" ? this.pendingDownloads() : [];
+		const pending = this.pendingDownloads();
 		c.createEl("p", {
 			text: this.mode === "connect"
 				? "Connecting to the existing search file and saving these settings:"
@@ -2050,12 +3252,16 @@ class OnboardingWizard extends Modal {
 		for (const d of pending) {
 			ul.createEl("li", { text: `Download ${d.label}${d.anchor ? " — anchor translation" : ""}` });
 		}
-		if (pending.length) {
+		if (pending.length || (this.mode === "connect" && this.pageNeedsBuild())) {
 			ul.createEl("li", { text: `Build the search page at "${this.data.htmlPath}" and open it` });
 		}
 		if (this.mode === "create" && this.data.writeSetupNote) {
 			ul.createEl("li", { text: `Checklist note: ${SETUP_NOTE_PATH} (skipped if it already exists)` });
 		}
+	}
+
+	pageNeedsBuild() {
+		return this.plugin.settings.extrasWaiting || JSON.stringify(this.data.layers) !== this._initialLayers;
 	}
 
 	/* ── apply ─────────────────────────────────────────────── */
@@ -2092,8 +3298,8 @@ class OnboardingWizard extends Modal {
 				"Easiest: re-run the setup wizard (command palette → \"Bible Search: Run setup wizard\") and let it\n" +
 				"download KJV/BSB/WEB and build the search — no other tools needed. The Node importer\n" +
 				"below does the same from a terminal:\n\n" +
-				"KJV (public domain) is the anchor — it owns the bare `Ruth 1` stems everything links to.\n" +
-				"BSB (public domain since 2023) is the readable modern one. Both are legal to store.\n\n" +
+				"KJV (public domain, except in the UK, where Crown letters patent still control printing) is the anchor — it owns the bare `Ruth 1` stems everything links to.\n" +
+				"BSB (public domain since 2023) is the readable modern one.\n\n" +
 				"```\n" +
 				"# prove the shape with one book first\n" +
 				"node tools/import-bible.js . KJV --api eng_kjv --anchor --book Ruth\n" +
@@ -2142,29 +3348,29 @@ class OnboardingWizard extends Modal {
 			p.settings.layers = { ...this.data.layers };
 			p.settings.onboarded = true;
 			await p.saveSettings();
-			if (this.mode === "connect") {
+			const pending = this.pendingDownloads();
+			if (this.mode === "connect" && !pending.length) {
 				this.finished = true;
-				const layersChanged = JSON.stringify(this.data.layers) !== this._initialLayers;
+				const changed = this.pageNeedsBuild();
 				const hasText = surveyTranslations(this.app).translations.length > 0;
 				this.close();
 				p.refreshViews();
-				// A layer change only reaches the page through a rebuild. Do it now when
-				// the vault has the Bible text to build from; otherwise say so plainly.
-				if (layersChanged && hasText) {
-					new Notice("Bible Search connected — rebuilding to apply your layer choices.");
+				// Extras and layer choices only reach the page through a rebuild. Do it now
+				// when the vault has the Bible text to build from; otherwise say so plainly.
+				if (changed && hasText) {
+					new Notice("Bible Search connected — rebuilding the page to apply your choices.");
 					await p.rebuildIndex();
 				} else {
-					new Notice(layersChanged
-						? "Bible Search connected — run “Rebuild search index” to apply your layer choices."
-						: "Bible Search connected.", layersChanged ? 8000 : 4000);
+					new Notice(changed
+						? "Bible Search connected — run “Rebuild search index” to apply your choices."
+						: "Bible Search connected.", changed ? 8000 : 4000);
 				}
 				await p.activateView();
 				return;
 			}
 
 			const survey = this.surveyVault();
-			const pending = this.pendingDownloads();
-			if (this.data.writeSetupNote) {
+			if (this.mode === "create" && this.data.writeSetupNote) {
 				await this.writeIfAbsent(SETUP_NOTE_PATH, this.setupNoteContent());
 			}
 			// Only bail to the manual checklist when there is nothing to download
@@ -2205,9 +3411,11 @@ class OnboardingWizard extends Modal {
 			text: "This takes a few minutes per translation. Closing this window won't stop it — a notice appears when everything is ready.",
 		});
 		const setStatus = (t) => { status.setText(t); };
+		const stop = this.plugin.setupStop();
 
 		try {
-			const { built, problems } = await runSetupPipeline(this.app, this.plugin.settings.htmlPath, pending, setStatus, this.plugin.settings.layers, this.plugin.settings);
+			const { built, problems } = await runSetupPipeline(this.app, this.plugin.settings.htmlPath, pending, setStatus, this.plugin.settings.layers, this.plugin.settings, stop);
+			checkStop(stop);
 			await this.plugin.saveSettings();   // persist the template tag/fingerprint
 			this.close();
 			if (problems.length) {
@@ -2228,6 +3436,8 @@ class OnboardingWizard extends Modal {
 			this.plugin.refreshViews();
 			await this.plugin.activateView();
 		} catch (e) {
+			// Cancelled or disabled: whoever did it has said so, and nothing is left to report.
+			if (e && e.stopped) { this.close(); return; }
 			// Ticket stays set: the next launch picks this up automatically.
 			const msg = e && e.message ? e.message : String(e);
 			setStatus("Failed: " + msg);
@@ -2392,6 +3602,29 @@ class BibleSearchView extends ItemView {
 		this.fitFrame();
 		this.fitObserver = new ResizeObserver(() => this.fitFrame());
 		this.fitObserver.observe(this.containerEl);
+		this.offerUpdate(gen).catch((e) => console.warn("Bible Search: couldn't look for updates —", e));
+	}
+
+	// A bar above the page when the page or an extra is behind the plugin. Nothing is
+	// downloaded or built until its one button is pressed.
+	async offerUpdate(gen) {
+		const lines = await this.plugin.pendingUpdate(this.plugin.cachedHtmlTag());
+		if (!lines || gen !== this.renderGen) return;
+		const bar = this.contentEl.createDiv({ cls: "bible-search-update" });
+		this.contentEl.prepend(bar);
+		const text = bar.createEl("p", { text: lines.join(" "), attr: { role: "status" } });
+		const button = bar.createEl("button", { text: "Update", cls: "mod-cta" });
+		button.addEventListener("click", async () => {
+			button.disabled = true;
+			const { done, message } = await this.plugin.updateAll((m) => text.setText(m));
+			if (done) {   // the page is about to be shown again, without this bar
+				text.setText("Updated.");
+				new Notice(message, message.length > 60 ? 15000 : 4000);
+				return;
+			}
+			text.setText(message);
+			button.disabled = false;
+		});
 	}
 
 	// The page has run its own script: wire the host in, then let anyone waiting on
@@ -2471,38 +3704,35 @@ class BibleSearchView extends ItemView {
 				return new TextDecoder().decode(await this.app.vault.readBinary(f));
 			};
 
+			// The map links a place to its note only where there is one. Yes or no, for a
+			// note's path without its .md; nothing is read.
+			win.bibleSearchHasNote = (path) => typeof path === "string" && path.length < 300
+				&& this.app.vault.getAbstractFileByPath(normalizePath(path + ".md")) instanceof TFile;
+
 			/* The reader's own marks — highlights, bookmarks and verse notes — are the
 			   one thing that travels the other way, out of the page and into the vault.
 			   Deliberately NOT part of bibleSearchLoadData's id whitelist: a write needs
-			   a path the iframe can never name, so both ends are pinned to MARKS_PATH
-			   here and the page only ever hands over an opaque string.
+			   a path the iframe can never name, so MarksFiles alone picks the files, and
+			   the page only ever hands over text and gets text back.
 
 			   Absent file is not an error: it is what a vault looks like before the
 			   first highlight, and the page reads that as "nothing marked yet" rather
 			   than as a failure it should warn about. */
+			const files = this.plugin.marksFiles;
+			const pane = { given: null, marks: null, seed: null };   // see MarksFiles.save
+			const plain = (text) => text.replace(/^\uFEFF/, "");   // the page parses it
 			win.bibleSearchLoadMarks = async () => {
-				const f = this.app.vault.getAbstractFileByPath(MARKS_PATH);
-				if (!(f instanceof TFile)) return null;
-				return new TextDecoder().decode(await this.app.vault.readBinary(f));
+				const text = await files.load();
+				const marks = text === null ? null : parseMarks(text);
+				Object.assign(pane, oldPageMarks(win, marks), { given: marks });
+				return marks && plain(text);
 			};
-			win.bibleSearchSaveMarks = async (json) => {
-				if (typeof json !== "string") throw new Error("Marks must be serialised by the page");
-				// A ceiling rather than a target: the page debounces and writes the whole
-				// file, so a runaway loop there must not be able to fill the vault.
-				if (json.length > MARKS_MAX) throw new Error("Marks file is too large to save");
-				// Parsed, not trusted. The string is deliberately opaque to this end, so
-				// the one thing that CAN be checked is that it is JSON at all. Without
-				// this a page-side bug writes junk that bibleSearchLoadMarks hands back
-				// on the next open, normalizeMarks() refuses it, and the reader's whole
-				// mark set silently reads as empty — with the real marks already gone.
-				// Refusing the write keeps the last good file on disk instead.
-				try { JSON.parse(json); }
-				catch (e) { throw new Error("Marks were not serialisable JSON — nothing written"); }
-				const f = this.app.vault.getAbstractFileByPath(MARKS_PATH);
-				if (f instanceof TFile) { await this.app.vault.process(f, () => json); return; }
-				await ensureFolder(this.app, DATA_PATH);
-				await this.app.vault.create(MARKS_PATH, json);
+			win.bibleSearchSaveMarks = async (json, base) => {
+				const sent = readSentMarks(json, base);
+				return plain(await files.save(sent.mine, sent.base, pane));
 			};
+			// Tells the page it may hand over edits made before it had read the file.
+			win.bibleSearchSaveMarks.merges = true;
 
 			/* This runs on the iframe's load event, which fires AFTER the page's own
 			   script — so the page's boot-time loadMarks() has already looked for the
@@ -2557,6 +3787,12 @@ class BibleSearchView extends ItemView {
 			},
 			true
 		);
+	}
+
+	// The marks changed on disk: another pane saved, or a sync brought them in. A page
+	// without the hook is left alone — it cannot take new marks in while a note is open.
+	marksChanged() {
+		try { this.frame?.contentWindow?.bibleSearchMarksChanged?.(); } catch (e) { /* page gone — fine */ }
 	}
 
 	releaseBlob() {
@@ -2924,9 +4160,10 @@ class BibleSearchSettingTab extends PluginSettingTab {
 	confirmCancelSetup() {
 		const title = "Cancel unfinished setup?";
 		const body =
-			"The remaining downloads won't be resumed. Anything already downloaded stays in your vault, " +
+			"Downloading stops now and won't be resumed. Anything already downloaded stays in your vault, " +
 			"and you can finish the rest at any time by running the setup wizard again.";
 		const commit = async () => {
+			this.plugin.stopSetup();
 			this.plugin.settings.setupDownloads = null;
 			await this.plugin.saveSettings();
 			new Notice("Bible Search: setup cancelled. Run the wizard when you want to finish it.");
@@ -3015,6 +4252,7 @@ class BibleSearchSettingTab extends PluginSettingTab {
 class BibleSearchPlugin extends Plugin {
 	async onload() {
 		await this.loadSettings();
+		this.marksFiles = new MarksFiles(this.app);
 
 		this.registerView(VIEW_TYPE, (leaf) => new BibleSearchView(leaf, this));
 
@@ -3069,7 +4307,12 @@ class BibleSearchPlugin extends Plugin {
 		this.registerEvent(
 			this.app.vault.on("modify", (file) => {
 				if (file.path === normalizePath(this.settings.htmlPath)) this.refreshViews();
+				if (file.path === MARKS_PATH || deviceOfPath(file.path)) this.marksChanged();
 			})
+		);
+		// A sync can bring marks.json, or another device's file, in while a page is open.
+		this.registerEvent(
+			this.app.vault.on("create", (file) => { if (file.path === MARKS_PATH || deviceOfPath(file.path)) this.marksChanged(); })
 		);
 
 		// Obsidian fires css-change when the theme flips — carry it into the iframe.
@@ -3087,8 +4330,22 @@ class BibleSearchPlugin extends Plugin {
 		// raw setTimeout, so it's ours to cancel — otherwise a pending tick can fire
 		// against views that are already gone.
 		clearTimeout(this._refreshTimer);
+		clearTimeout(this._marksTimer);
 		this.releaseHtmlBlob();
 		this._unloaded = true;   // an api object someone kept now answers false
+		this.stopSetup();
+	}
+
+	// The flag a setup started now should watch (see checkStop). stopSetup() sets it
+	// and drops it, so whatever starts after a cancel watches a fresh one.
+	setupStop() {
+		if (!this._setupStop) this._setupStop = { stopped: false };
+		return this._setupStop;
+	}
+
+	stopSetup() {
+		this.setupStop().stopped = true;
+		if (!this._unloaded) this._setupStop = null;
 	}
 
 	// ── Shared Blob-URL cache for the generated HTML ─────────────────────────
@@ -3114,8 +4371,13 @@ class BibleSearchPlugin extends Plugin {
 		if (hit) return hit;
 		this.releaseHtmlBlob();
 		const url = URL.createObjectURL(new Blob([buf], { type: "text/html" }));
-		this._htmlBlob = { path, mtime: stat.mtime, size: stat.size, url };
+		this._htmlBlob = { path, mtime: stat.mtime, size: stat.size, url, tag: markOf(buf) };
 		return url;
+	}
+
+	// The template version the page on show says it was built from, if it says.
+	cachedHtmlTag() {
+		return this._htmlBlob ? this._htmlBlob.tag : null;
 	}
 
 	// Revoke and forget the cached Blob URL (on unload, or when the file changes).
@@ -3143,10 +4405,12 @@ class BibleSearchPlugin extends Plugin {
 				return;
 			}
 			const notice = new Notice("Bible Search: resuming interrupted setup…", 0);
+			const stop = this.setupStop();
 			try {
 				const { built, problems } = await runSetupPipeline(
 					this.app, this.settings.htmlPath, pending,
-					(t) => notice.setMessage("Bible Search: " + t), this.settings.layers, this.settings);
+					(t) => notice.setMessage("Bible Search: " + t), this.settings.layers, this.settings, stop);
+				checkStop(stop);
 				await this.saveSettings();   // persist the template tag/fingerprint
 				notice.hide();
 				if (problems.length) {
@@ -3161,6 +4425,7 @@ class BibleSearchPlugin extends Plugin {
 				this.refreshViews();
 			} catch (e) {
 				notice.hide();
+				if (e && e.stopped) return;
 				new Notice("Bible Search: resume failed (" + (e && e.message ? e.message : e) + ") — will try again on the next launch.", 10000);
 			}
 		} finally {
@@ -3196,10 +4461,15 @@ class BibleSearchPlugin extends Plugin {
 			// are ensureTemplate's job — this is the path that actually delivers a
 			// template-side fix to someone who installed months ago.
 			const t = await ensureTemplate(this.app, this.settings, (m) => notice.setMessage(m));
-			if (t === "updated" || t === "adopted" || t === "written") await this.saveSettings();
+			await this.saveSettings();
+			if (t === "kept-local") new Notice(keptTemplate(t), 10000);
 			if (t === "kept-unverified") new Notice(`The ${VAULT_TAG} search template didn't match this release's checksum, so your current one was kept.`, 10000);
-			const r = await buildSearchIndex(this.app, this.settings.htmlPath, (m) => notice.setMessage(m), this.settings.layers);
+			const r = await buildSearchIndex(this.app, this.settings.htmlPath, (m) => notice.setMessage(m), this.settings.layers, null, this.settings);
+			await this.saveSettings();
 			notice.hide();
+			// The page's own text is often unchanged — verses and article bodies live
+			// beside it — so its modify event cannot be relied on to refresh open views.
+			this.refreshViews();
 			const extras = [
 				r.articles && `${r.articles} articles`,
 				r.topics && `${r.topics} topics`,
@@ -3213,6 +4483,115 @@ class BibleSearchPlugin extends Plugin {
 		} catch (e) {
 			notice.hide();
 			new Notice("Rebuild failed: " + (e && e.message ? e.message : e), 8000);
+		} finally {
+			this._rebuilding = false;
+		}
+	}
+
+	/* Another device may have written its settings since this one read them. What they say about
+	 * extras of a later version is taken over, or this device's next save would lose it. */
+	async readLaterRecords() {
+		let saved;
+		try { saved = await this.loadData(); } catch (e) { return; }      // half synced: ask again next time
+		for (const [at, t] of Object.entries((saved && saved.packTags) || {})) {
+			if (!t || !t.pin || !isOlderTag(VAULT_TAG, t.tag) || (saved.packs || {})[at] !== t.pin) continue;
+			packRecord(this.settings)[at] = t.pin;
+			packTags(this.settings)[at] = t;
+			if (at === PRAYERS_REL) this.settings.prayerNotes = { ...this.settings.prayerNotes, ...saved.prayerNotes };
+		}
+	}
+	// Downloads one extra, or its update, and remembers which version it was. Files the
+	// reader changed are looked for before the download and again just before writing;
+	// `replace` is the reader's word that they may go.
+	async installPack(pack, update, replace) {
+		const check = replace ? null : async (only) => { await this.readLaterRecords(); await checkPack(this.app, this.settings, pack, only); };
+		if (check) await check();
+		const n = await pack.dl(this.app, this.setupStop(), this.settings, update, check);
+		for (const { path, rel } of pack.files()) recordPack(this.settings, normalizePath(path), PINNED_SHA256[rel]);
+		this.settings.extrasWaiting = true;
+		this._packStates = null;
+		await this.saveSettings();
+		return n;
+	}
+
+	// { key: state } for every extra. Looked at once a session, and after each change:
+	// an extra with no record has to be read in full.
+	packStates() {
+		if (!this._packStates) {
+			this._packStates = (async () => {
+				await this.readLaterRecords();
+				const out = {}, before = JSON.stringify([this.settings.packs, this.settings.packTags]);
+				for (const pack of EXTRA_PACKS) out[pack.key] = await packState(this.app, this.settings, pack);
+				if (JSON.stringify([this.settings.packs, this.settings.packTags]) !== before) await this.saveSettings();
+				if (Object.values(out).includes("unreadable")) this._packStates = null;   // look again next time
+				return out;
+			})();
+			this._packStates.catch(() => { this._packStates = null; });
+		}
+		return this._packStates;
+	}
+
+	/* What an update would bring, as sentences for the reader, or null when there is
+	 * nothing to do. Looks at the vault only: nothing is downloaded to find out. */
+	async pendingUpdate(pageTag) {
+		if (this.settings.setupDownloads || this._setupRunning || !this.hasData()) return null;
+		const states = await this.packStates();
+		const named = (state) => andList(EXTRA_PACKS.filter((p) => states[p.key] === state).map((p) => p.name));
+		const lines = [];
+		const tag = pageTag || this.settings.pageTag;
+		if (isOlderTag(tag, VAULT_TAG)) lines.push(`This search page ${tag ? "is" : "may be"} from an older version of Bible Search.`);
+		if (named("old")) lines.push(`There is a newer version of these extras: ${named("old")}.`);
+		if (this.settings.extrasWaiting) lines.push("Extras you downloaded are not on this page yet.");
+		if (!lines.length) return null;
+		if (named("edited")) lines.push(`Kept as they are, because their files were changed: ${named("edited")}.`);
+		return lines;
+	}
+
+	/* The one update for the page and the extras together. The page is replaced last, so
+	 * whatever goes wrong before that leaves the old one working. Resolves with
+	 * { done, message }: done when the page was built again; the message is for the reader. */
+	async updateAll(say) {
+		// The wizard's own downloads carry on behind a closed window, and end in a build.
+		if (this._rebuilding || this._setupRunning || this.settings.setupDownloads) return { done: false, message: "Bible Search is still being set up or rebuilt. Try again when that has finished. If setup was interrupted, it goes on when Obsidian is restarted." };
+		this._rebuilding = true;
+		const stop = this.setupStop(), notes = [];
+		let failed = false;
+		try {
+			const t = await ensureTemplate(this.app, this.settings, say, stop);
+			await this.saveSettings();
+			if (t === "kept-offline") return { done: false, message: "The update couldn’t be downloaded. Check your connection and try again. Until then this page works as before." };
+			if (t === "kept-unverified") return { done: false, message: `The ${VAULT_TAG} search template didn’t match this release’s checksum, so nothing was changed.` };
+			if (t === "kept-local" || t === "adopted") notes.push(keptTemplate(t));
+			this._packStates = null;   // a file may have been changed since the notice was shown
+			const states = await this.packStates();
+			for (const pack of EXTRA_PACKS) {
+				const kept = () => notes.push(`${pack.name} was kept, because its file was changed. The setup wizard can replace it.`);
+				const unread = () => { failed = true; notes.push(`${pack.name} was not updated, because it can’t be read yet. It may still be syncing. Open Bible Search again later to update it.`); };
+				if (states[pack.key] === "edited") kept();
+				if (states[pack.key] === "unreadable") unread();
+				if (states[pack.key] !== "old") continue;
+				say(`Updating ${pack.name}…`);
+				const update = { kept: 0 };
+				try { await this.installPack(pack, update); }
+				catch (e) {
+					if (e && e.stopped) throw e;
+					if (e && e.edited) { kept(); continue; }
+					if (e && e.unreadable) { unread(); continue; }
+					if (e && e.newer) { notes.push(e.message); continue; }
+					failed = true;
+					notes.push(`${pack.name} could not be updated: ${e && e.message ? e.message : e}`);
+				}
+				if (update.kept) notes.push(`${update.kept} of the prayers were kept, because you changed them.`);
+			}
+			this._packStates = null;
+			checkStop(stop);
+			await buildSearchIndex(this.app, this.settings.htmlPath, say, this.settings.layers, stop, this.settings);
+			await this.saveSettings();
+			this.refreshViews();
+			return { done: true, message: [failed ? "The page was updated, but not every extra." : "Bible Search is up to date."].concat(notes).join(" ") };
+		} catch (e) {
+			if (e && e.stopped) return { done: false, message: "The update was stopped. This page works as before." };
+			return { done: false, message: `The update failed: ${e && e.message ? e.message : e} This page works as before.` };
 		} finally {
 			this._rebuilding = false;
 		}
@@ -3291,6 +4670,7 @@ class BibleSearchPlugin extends Plugin {
 		// Debounce so open views re-render once, after the writes settle — avoids torn
 		// reads and back-to-back renders.
 		clearTimeout(this._refreshTimer);
+		if (this._unloaded) return;   // a rebuild can outlive the plugin being disabled
 		this._refreshTimer = setTimeout(() => {
 			// The file was rewritten — drop the cached Blob so the re-render reads the
 			// new bytes. (render() also guards on mtime/size; this frees the stale
@@ -3302,11 +4682,24 @@ class BibleSearchPlugin extends Plugin {
 		}, 300);
 	}
 
+	// Debounced like refreshViews(): a sync can write a file in several steps.
+	marksChanged() {
+		clearTimeout(this._marksTimer);
+		this._marksTimer = setTimeout(() => {
+			for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+				if (leaf.view instanceof BibleSearchView) leaf.view.marksChanged();
+			}
+		}, 300);
+	}
+
 	async loadSettings() {
-		this.settings = Object.assign({}, DEFAULT_SETTINGS, await this.loadData());
+		const saved = await this.loadData();
+		this.settings = Object.assign({}, DEFAULT_SETTINGS, saved);
+		if (saved && saved.pageTag === undefined) this.settings.pageTag = this.settings.templateTag;
 	}
 
 	async saveSettings() {
+		await this.readLaterRecords();
 		await this.saveData(this.settings);
 		await this.writeLayerConfig();
 	}
@@ -3340,13 +4733,15 @@ module.exports.__testables = {
 	downloadOnThisDayPack, ONTHISDAY_PACK_PATH,
 	buildChurchHistoryFromVault, downloadChurchHistoryPack, CHURCHHISTORY_PACK_PATH,
 	downloadPrayersPack, PRAYERS_FOLDER,
+	EXTRA_PACKS, packState, isOlderTag, markOf, PUBLISHED_BEFORE_RECORDS, PRAYERS_BEFORE_RECORDS,
 	readLexiconMeta, downloadLexiconPack, lexShapeOk, LEXICON_PACK_PATH, LEXICON_META_PATH,
 	downloadMapsPack, mapsShapeOk, basemapShapeOk, journeysShapeOk, historyMapShapeOk, allotmentsShapeOk,
+	placeDetailsShapeOk, landscapeShapeOk, roadsShapeOk, bordersShapeOk, modelPicturesShapeOk, modelsShapeOk,
 	downloadPlatesPack, platesShapeOk, plateBodyShapeOk, PLATES_INDEX_PATH, platePartPath,
 	MAPS_PACK_PATH, BASEMAP_PACK_PATH, MAP_PACK_FILES,
 	surveyTranslations, buildSearchIndex, importTranslation, writeIfAbsent,
 	isTranslationComplete, fetchJson, runSetupPipeline, computePending,
-	readVaultText, writeVaultText,
+	readVaultText, writeVaultText, mergeMarks, combineMarks, recordMarks, NOTE_JOIN, MARKS_FOLDER,
 };
 
 /* nosourcemap */
