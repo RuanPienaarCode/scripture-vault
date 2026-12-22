@@ -1267,6 +1267,7 @@
   .at-map.grabbing{cursor:grabbing}
   .atlas .at-map:focus-visible{outline-offset:-3px}
   .at-map canvas{display:block;width:100%;height:100%}
+  .at-map .am-live{position:absolute;left:0;top:0;pointer-events:none}
   .at-keys{position:absolute;left:0;top:0;width:0;height:0}
   .atlas .at-key{position:absolute;width:24px;height:24px;border-radius:50%;pointer-events:none}
   .at-ic{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;flex:none;display:block}
@@ -6719,14 +6720,14 @@ const AtlasCore = (() => {
 
   return { px, py, lonOf, latOf, placesPrint, index, gradeOf, floorAt, shows, placesIn, realmShapes, roadShapes, things, gather, search, km, route, passes, fit, zoomAt, clamp, nearest, tables, colourRows, picture };
 })();
-/* The Atlas's picture models: the logic, without a browser. The contract is at the top of test/core.test.js. */
+/* The Atlas's little models: the logic, without a browser. */
 const AtlasModelsCore = (() => {
   const KINDS = [["city", "City", "Cities", "#8a5a30"], ["town", "Town or village", "Towns and villages", "#5f6d22"], ["camp", "Camp", "Camps", "#7d3f69"],
     ["tabernacle", "Tabernacle", "Tabernacle", "#4d43a6"], ["temple", "Temple", "Temples", "#96690a"], ["altar", "Altar", "Altars", "#b9480f"], ["army", "Army", "Armies", "#3a5068"],
     ["battle", "Battle", "Battles", "#b3262d"], ["miracle", "Miracle", "Miracles", "#0a777d"], ["voice", "Where God spoke", "Where God spoke", "#2469ab"]].map(([id, n, many, c]) => ({ id, n, many, c }));
-  /* By map scale (CSS pixels to one unit): marks, small pictures, large ones. This table is the one thing to edit
+  /* By map scale (CSS pixels to one unit): marks, small drawings, large ones. This table is the one thing to edit
      to change when they appear, how big they are and how close two may stand. */
-  const LEVELS = [{ id: "dot", upto: 2600, cell: 0, sx: 12, sy: 12 }, { id: "s", upto: 24000, cell: 54, sx: 40, sy: 36 }, { id: "l", upto: Infinity, cell: 98, sx: 84, sy: 78 }];
+  const LEVELS = [{ id: "dot", upto: 2600, cell: 0, sx: 12, sy: 12 }, { id: "s", upto: 24000, cell: 54, sx: 54, sy: 50 }, { id: "l", upto: Infinity, cell: 98, sx: 96, sy: 86 }];
   // Who leads where several stand close: the rarest sight first.
   const FIRST = ["temple", "tabernacle", "voice", "miracle", "battle", "altar", "army", "camp", "city", "town"];
 
@@ -6742,23 +6743,11 @@ const AtlasModelsCore = (() => {
     });
     return { E, X: pack.x.map(u => ({ id: u.id, title: u.t, refs: refs(u.r), why: u.y })) };
   }
-  function art(k){
-    const side = n => n > 0 && n <= 4096;
-    if (!k || k.v !== 1 || k.mime !== "image/webp" || !/^[A-Za-z0-9+/=]+$/.test(k.data) || !side(k.w) || !side(k.h) || !side(k.big) || !side(k.small)
-      || !Array.isArray(k.foot) || !Array.isArray(k.cells) || !k.cells.length) return null;
-    return { w: k.w, h: k.h, big: k.big, small: k.small, foot: k.foot, cells: k.cells, wide: Math.floor(k.w / k.big), high: Math.ceil(k.cells.length / Math.floor(k.w / k.big)) * k.big, src: "data:image/webp;base64," + k.data };
-  }
-  // The large pictures fill the top of the sheet, row by row; the small ones follow under them.
-  function cell(a, name, big){
-    const i = Math.max(0, a.cells.indexOf(name)), size = big ? a.big : a.small, n = Math.floor(a.w / size);
-    return [i % n * size, (big ? 0 : a.high) + Math.floor(i / n) * size, size];
-  }
-
   function shown(E, { kinds, era, bi, ch }){
     const cites = e => e.refs.some(r => r.bi === bi && (ch == null || r.ch === ch)), rank = e => FIRST.indexOf(e.kind) - (e.pic !== e.kind ? 100 : 0);
     return E.filter(e => (!kinds || kinds.has(e.kind)) && (era == null || e.eras.includes(era)) && (bi == null || cites(e))).sort((a, b) => rank(a) - rank(b) || a.i - b.i);
   }
-  const level = (s, ready) => ready ? LEVELS.find(l => s < l.upto) : LEVELS[0];
+  const level = s => LEVELS.find(l => s < l.upto);
   /* One fixed order, and only distances between entries count: groups never flicker while the map is dragged. */
   function groups(list, l, s, first){
     const out = [];
@@ -6778,15 +6767,124 @@ const AtlasModelsCore = (() => {
     const mid = k => { const v = all.map(e => e[k]); return (Math.min(...v) + Math.max(...v)) / 2; };
     return { x: mid("x"), y: mid("y") };
   }
-  return { KINDS, LEVELS, read, art, cell, shown, level, groups, apart, middle };
+  return { KINDS, LEVELS, read, shown, level, groups, apart, middle };
 })();
 /*END-ATLAS-CORE*/
 
 /*ATLAS-VIEW*/
-/* The Atlas's picture models, drawn on the host map's own canvas and in its own panel. Plain canvas and DOM,
-   inside the iOS 15 floor. The logic is AtlasModelsCore (core.js); the looks are models.css.
+/* The models' drawings: ink and colour wash, in a cell of 100 by 100 units, with the ground under a model at FOOT.
+   body() is the part that stands still, parts() the part that can move, at time T in seconds. T = REST is the finished
+   pose. big: the fuller drawing. mark() is the small sign far out. Plain canvas, inside the iOS 15 floor. */
+const AtlasModelsInk = (() => {
+  const TAU = Math.PI * 2, REST = 1.9, sin = Math.sin, cos = Math.cos, mix = (a, b, t) => a + (b - a) * t, fract = v => v - Math.floor(v);
+  const cache = new Map(), P = d => { let p = cache.get(d); if (!p) cache.set(d, p = new Path2D(d)); return p; };
+  const poly = (c, a, close = true) => { c.beginPath(); for (let i = 0; i < a.length; i += 2) c[i ? "lineTo" : "moveTo"](a[i], a[i + 1]); if (close) c.closePath(); };
+  const tint = (hex, t, to = 255) => "rgb(" + [1, 3, 5].map(i => Math.round(mix(parseInt(hex.slice(i, i + 2), 16), to, t))).join() + ")";
 
-   AtlasModels(host) → { use, setPictures, stage, covers, name, pick, aim, views, here, drawn }
+  /* ── far out: one shape for each kind, on a grid of 12 units, so colour is never the only difference ── */
+  const sword = r => { const q = [[-.95, 2.1], [-.95, -4.9], [0, -6.6], [.95, -4.9], [.95, 2.1], [2.5, 2.1], [2.5, 3.5], [.85, 3.5], [.85, 5.7], [-.85, 5.7], [-.85, 3.5], [-2.5, 3.5], [-2.5, 2.1]].map(([x, y]) => [(x * cos(r) - y * sin(r)).toFixed(2), (x * sin(r) + y * cos(r)).toFixed(2)].join(" ")); return "M" + q.join("L") + "Z"; };
+  const burst = (n, r0, r1) => "M" + Array.from({ length: n * 2 }, (_, i) => { const r = i % 2 ? r1 : r0, a = i * Math.PI / n - Math.PI / 2; return (r * cos(a)).toFixed(2) + " " + (r * sin(a)).toFixed(2); }).join("L") + "Z";
+  const SIL = {
+    city: ["M-5.8 5.6V-2.6H-3.3V-.6H-2.3V-5.9H-.9V-4.5H.9V-5.9H2.3V-.6H3.3V-2.6H5.8V5.600H1.500V3.200A1.500 1.500 0 0 0 -1.500 3.200V5.600Z"],
+    town: ["M-6 5.500V-.4H-1.100V-5H5.600V5.500H3.700V1.600H1.300V5.500Z"],
+    camp: ["M0 -5.800L6.500 5.300H2L0 .4L-2 5.300H-6.500Z"],
+    tabernacle: ["M-5.200 -.6L-3.600 -5H3.600L5.200 -.6Z", "M-6.600 .9H6.600V2.500H-6.600Z M-6.600 2H-5V5.600H-6.600Z M-2.700 2H-1.100V5.600H-2.700Z M1.100 2H2.700V5.600H1.100Z M5 2H6.600V5.600H5Z"],
+    temple: ["M-5.800 -5.600H5.800V-3H-5.800Z M-4.900 -3H-2.700V3.600H-4.900Z M2.700 -3H4.900V3.600H2.700Z M-1.100 -1H1.100V3.600H-1.100Z M-6.300 3.600H6.300V5.700H-6.300Z"],
+    altar: ["M-5.900 5.700L-4.900 1.200H4.900L5.900 5.700Z", "M.2 -6.800C3 -4.400 3.700 -2.200 2.500 .3H-2.500C-3.700 -1.600 -2.500 -3 -1.500 -4C-1.300 -3.200 -.9 -2.700 -.4 -2.600C-.6 -4 -.5 -5.500 .2 -6.800Z"],
+    army: ["M3.700 1.500A3.700 3.700 0 1 1 -3.700 1.500A3.700 3.700 0 1 1 3.700 1.500Z", "M-5.800 5.800V-3.200H-6.500L-5.100 -6.600L-3.700 -3.200H-4.400V5.800Z M4.400 5.800V-3.200H3.700L5.100 -6.600L6.500 -3.200H5.800V5.800Z M-1.200 -3.200L0 -6.300L1.200 -3.200Z"],
+    battle: [sword(.76), sword(-.76)],
+    miracle: [burst(8, 6.700, 2.700)],
+    voice: ["M-3.700 .6A2.700 2.700 0 0 1 -3.900 -4.500A3.700 3.700 0 0 1 2.900 -5A2.900 2.900 0 0 1 3.900 .6Z", "M-3.600 2L-5.700 6H-3.500L-2 2Z M-.8 2H.8V6.200H-.8Z M3.600 2L5.700 6H3.500L2 2Z"],
+  };
+
+  /* ── what stands still ── */
+  const INK = { light: { ink: "#33231a", paper: "#fdf6e4", halo: "rgba(253,246,228,.92)", sand: "#ecc98a", clay: "#d49a57", rust: "#c4552f", red: "#b93430", blue: "#4f86a6", sea: "#79b3bd", green: "#7d9850", gold: "#e3aa35", stone: "#c9bda6", cloud: "#fffaf0", white: "#fffaf0", fire: "#ec7a24", shade: "rgba(74,44,24,.62)" },
+    dark: { ink: "#f6ecd6", paper: "#22231d", halo: "rgba(20,24,20,.86)", sand: "#7a5f38", clay: "#69492a", rust: "#8d3f24", red: "#8c2b2a", blue: "#325f7d", sea: "#2c6470", green: "#52663a", gold: "#a77a22", stone: "#655f55", cloud: "#8f8b7d", white: "#4c4a40", fire: "#c95a16", shade: "rgba(246,236,214,.5)" } };
+  const pen = (c, big, dark) => {
+    const K = INK[dark ? "dark" : "light"], lw = big ? 1.55 : 2.5, ops = [], q = {
+      K, lw, big,
+      fill(a, col){ ops.push([a, col]); return q; }, line(a, w = 1){ ops.push([a, null, w]); return q; },
+      cren(x0, x1, y0, y1, n, col){ const s = (x1 - x0) / (2 * n - 1), a = [x0, y1]; for (let i = 0; i < 2 * n - 1; i++) a.push(x0 + i * s, i % 2 ? y0 + 3 : y0, x0 + (i + 1) * s, i % 2 ? y0 + 3 : y0); a.push(x1, y1); return q.fill(a, col); },
+      hatch(x0, y0, x1, y1, n){ if (big) for (let i = 0; i < n; i++){ const y = mix(y0, y1, (i + .5) / n); ops.push([[x0, y, x1, y - (x1 - x0) * .35], null, .55, 1]); } return q; },
+      arch(x, y, w, h){ ops.push(["M" + (x - w / 2) + " " + y + "V" + (y - h + w / 2) + "A" + w / 2 + " " + w / 2 + " 0 0 1 " + (x + w / 2) + " " + (y - h + w / 2) + "V" + y + "Z", K.ink, 0]); return q; },
+      path(d, col, w = 1){ ops.push([d, col, w]); return q; },
+      done(){
+        c.lineJoin = c.lineCap = "round"; const go = a => { if (typeof a === "string") return P(a); poly(c, a, a.length > 5); return null; };
+        for (const [a, col] of ops) if (col){ const p = go(a); c.lineWidth = lw + (big ? 4 : 6.5); c.strokeStyle = K.halo; p ? c.stroke(p) : c.stroke(); }
+        for (const [a, col, w = 1, sh] of ops){ let p = go(a);
+          if (col){ c.fillStyle = K.paper; p ? c.fill(p) : c.fill(); c.save(); p ? c.clip(p) : c.clip(); if (col !== K.ink) c.translate(big ? 1.1 : .8, big ? .9 : .6); p = go(a); c.fillStyle = col; p ? c.fill(p) : c.fill(); c.restore(); p = go(a); }
+          if (w){ c.lineWidth = lw * w; c.strokeStyle = sh ? K.shade : K.ink; p ? c.stroke(p) : c.stroke(); } }
+      } }; return q; };
+  // a flat-roofed house seen from the corner
+  const house = (q, x, y, w, h, d, col, door) => { q.fill([x + w, y, x + w + d, y - d * .5, x + w + d, y - h - d * .5, x + w, y - h], q.K.clay).hatch(x + w + .8, y - 1, x + w + d - .6, y - h + 2, Math.round(h / 2.6)); q.fill([x, y - h, x + w, y - h, x + w + d, y - h - d * .5, x + d, y - h - d * .5], q.K.white); q.fill([x, y, x + w, y, x + w, y - h, x, y - h], col); if (door) q.arch(x + w * door, y, w * .28, h * .55); if (q.big && h > 13) q.fill([x + w * .68, y - h * .72, x + w * .84, y - h * .72, x + w * .84, y - h * .5, x + w * .68, y - h * .5], q.K.ink); };
+  const palm = (q, x, y, h) => { q.line([x, y, x + 1.6, y - h * .5, x + 4, y - h], 1.5); const tx = x + 4, ty = y - h; for (const [a, b, e, f] of [[-9, -5, -13, 4], [-6, -9, -12, -5], [5, -9, 11, -7], [8, -5, 13, 3], [3, -3, 7, 6], [-3, -3, -6, 6]]) q.path("M" + tx + " " + ty + "Q" + (tx + a) + " " + (ty + b) + " " + (tx + e) + " " + (ty + f) + "Q" + (tx + a * .55) + " " + (ty + b * .2) + " " + tx + " " + ty + "Z", q.K.green, .7); };
+  const tent = (q, x, y, w, h, d, col, n) => { q.fill([x + w / 2, y - h, x + w / 2 + d, y - h - d * .28, x + w + d, y - d * .42, x + w, y], col); if (q.big) for (let i = 1; i < n; i++){ const u = i / n; q.line([x + w / 2 + d * u, y - h - d * .28 * u, x + w + d * u, y - d * .42 * u], .6); } q.fill([x, y, x + w / 2, y - h, x + w, y], q.K.white); q.fill([x + w * .3, y, x + w / 2, y - h * .8, x + w * .7, y], q.K.ink); q.line([x + w / 2, y - h, x + w / 2 - 1.5, y - h - 5], 1); };
+  const sw = (q, x, y, a, L) => { const r = (u, v) => [x + u * cos(a) - v * sin(a), y + u * sin(a) + v * cos(a)], k = q.big ? 1 : 1.25; q.fill([...r(-2.3 * k, 0), ...r(-3 * k, -L * .55), ...r(-1.9 * k, -L * .86), ...r(0, -L), ...r(1.9 * k, -L * .86), ...r(3 * k, -L * .55), ...r(2.3 * k, 0)], q.K.white); if (q.big) q.line([...r(0, -4), ...r(0, -L * .8)], .55); q.fill([...r(-1.5, 11), ...r(-1.5, 1), ...r(1.5, 1), ...r(1.5, 11)], q.K.rust); q.fill([...r(-6, -.6), ...r(6, -.6), ...r(5, 2.4), ...r(-5, 2.4)], q.K.gold); const e = r(0, 12.5); q.path(circ(e[0], e[1], 2.3), q.K.gold); };
+  const circ = (x, y, r, k = 1) => "M" + (x + r) + " " + y + "A" + r + " " + r * k + " 0 1 1 " + (x - r) + " " + y + "A" + r + " " + r * k + " 0 1 1 " + (x + r) + " " + y + "Z";
+  const DRAW = {
+    city(q, J){ const K = q.K, s = J ? 1 : 0; q.cren(18 - s * 4, 30 - s * 2, 34, 52, 3, K.clay).cren(66 + s * 2, 79 + s * 3, 32, 52, 3, K.clay); if (q.big) { house(q, 28, 52, 11, 15, 4, K.sand, 0); house(q, 56, 52, 10, 18, 4, K.sand, 0); }
+      q.cren(40, 57, 16 - s * 3, 52, 3, K.sand).hatch(50, 50, 56, 22, 9).arch(48.5, 32, 4.6, 8); if (J){ q.cren(31, 40, 27, 52, 2, K.sand).cren(57, 66, 25, 52, 2, K.sand); q.fill([40, 13, 57, 13, 48.5, 5], K.gold); }
+      q.cren(9 - s * 3, 88 + s * 3, 46, 68, q.big ? 13 : 7, K.sand); q.cren(5 - s * 2, 19 - s * 2, 39, 70, 3, K.sand).hatch(13, 68, 18 - s * 2, 45, 8).cren(78 + s * 2, 92 + s * 2, 39, 70, 3, K.sand).hatch(86, 68, 91 + s * 2, 45, 8).cren(38, 59, 41, 71, 4, K.clay).arch(48.5, 71, 11, 19); },
+    jerusalem: q => DRAW.city(q, true),
+    town(q){ const K = q.K; if (q.big){ palm(q, 82, 66, 30); house(q, 42, 50, 20, 24, 8, K.sand, 0); house(q, 14, 66, 28, 22, 9, K.sand, .3); house(q, 53, 71, 21, 18, 8, K.rust, .34); } else { palm(q, 79, 66, 32); house(q, 38, 54, 24, 28, 9, K.sand, 0); house(q, 13, 69, 34, 24, 11, K.rust, .4); } },
+    camp(q){ const K = q.K; if (q.big){ tent(q, 40, 50, 24, 24, 13, K.stone, 4); tent(q, 8, 66, 34, 34, 18, K.rust, 5); tent(q, 60, 69, 22, 22, 11, K.blue, 4); } else { tent(q, 46, 54, 30, 28, 13, K.stone, 3); tent(q, 9, 69, 40, 40, 18, K.rust, 3); } },
+    tabernacle(q){ const K = q.K, w = q.big ? 9 : 5; const fence = (x0, y0, x1, y1) => { q.fill([x0, y0, x1, y1, x1, y1 - 10, x0, y0 - 10], K.white); for (let i = 0; i <= w; i++){ const x = mix(x0, x1, i / w), y = mix(y0, y1, i / w); q.line([x, y, x, y - 11.500], .7); } }; q.fill([6, 62, 30, 47, 92, 52, 70, 73], K.sand); fence(6, 60, 30, 46); fence(30, 46, 92, 51);
+      q.fill([24, 60, 52, 64, 52, 45, 24, 41], K.red).hatch(28, 60, 50, 46, 5); q.fill([21, 41, 32, 31, 60, 35, 52, 46], K.rust); q.fill([52, 64, 64, 56, 64, 41, 60, 35, 52, 45], K.blue); q.line([56, 61, 56, 41], .6).line([60, 58.500, 60, 38], .6); fence(6, 62, 70, 73); q.fill([70, 73, 92, 53, 92, 43, 70, 62], K.white); q.fill([77, 66.500, 85, 59, 85, 49, 77, 56], K.red); },
+    temple(q){ const K = q.K; q.fill([8, 66, 40, 74, 90, 66, 60, 57], K.stone); q.fill([14, 62, 42, 69, 42, 47, 14, 42], K.sand); q.fill([20, 42, 42, 46, 42, 24, 20, 21], K.white); if (q.big) for (let i = 0; i < 4; i++) q.fill([23 + i * 4.500, 33 + i * .8, 25 + i * 4.500, 33.300 + i * .8, 25 + i * 4.500, 28.300 + i * .8, 23 + i * 4.500, 28 + i * .8], K.ink); q.fill([20, 21, 42, 24, 72, 17, 50, 14], K.gold); q.fill([14, 42, 42, 47, 42, 45, 20, 40], K.gold);
+      q.fill([42, 69, 74, 61, 74, 15, 42, 22], K.white); q.fill([40, 22, 76, 14, 76, 9.500, 40, 17.500], K.gold); q.fill([53, 66, 64, 63.500, 64, 34, 53, 36.500], K.ink); for (const [x, y] of [[44, 71], [70, 64.500]]){ q.fill([x, y, x + 6, y - 1.500, x + 6, y - 34, x, y - 32.500], K.rust); q.fill([x - 2, y - 32, x + 8, y - 34.500, x + 9, y - 40, x - 3, y - 37], K.gold); } q.fill([50, 74, 70, 69, 74, 72, 54, 78], K.stone).line([48, 71, 68, 66.500], .7); },
+    altar(q){ const K = q.K; const rows = q.big ? [[14, 82, 70, 58, 5], [18, 78, 58, 47, 4], [21, 75, 47, 38, 5]] : [[13, 83, 71, 55, 3], [18, 78, 55, 39, 3]]; rows.forEach(([x0, x1, y0, y1, n], r) => { for (let i = 0; i < n; i++){ const j = (k) => ((i * 7 + r * 5 + k * 3) % 5 - 2) * .5, a = x0 + (x1 - x0) * i / n + (i ? j(1) : 0), b = x0 + (x1 - x0) * (i + 1) / n + (i < n - 1 ? j(4) : 0); q.fill([a + .4, y0 + j(2) * .4, b - .4, y0, b - 1.200, y1 + j(3) * .5, a + 1.200, y1], (i + r) % 3 ? K.stone : K.clay); if (i === n - 1) q.hatch(b - 7, y0 - 1, b - 1.500, y1 + 2, 4); } }); q.fill([24, 39, 72, 37, 73, 33, 24, 35], K.rust); if (q.big) q.fill([30, 35, 68, 34, 67, 30, 31, 31], K.clay); },
+    army(q){ const K = q.K, sp = (x, y0, y1) => { q.line([x, y0, x, y1 + 6], 1.1); q.fill([x, y1 - 3, x + 2.700, y1 + 4, x, y1 + 8, x - 2.700, y1 + 4], K.white); }, man = (x, y, r, col) => { q.path("M" + (x - 6.500) + " " + (y - r + 2) + "Q" + (x - 6.500) + " " + (y - r - 9) + " " + x + " " + (y - r - 14) + "Q" + (x + 6.500) + " " + (y - r - 9) + " " + (x + 6.500) + " " + (y - r + 2) + "Z", K.gold); q.path(circ(x, y, r), col); q.path(circ(x, y, r * .5), K.gold, .8); };
+      if (q.big){ q.line([48.500, 50, 48.500, 7], 1.5); for (const x of [18, 32, 65, 79]) sp(x, 60, 17); for (const [x, c2] of [[22, "blue"], [39, "red"], [57, "blue"], [74, "red"]]) man(x, 48, 8, K[c2]); for (const [x, c2] of [[13, "red"], [31, "blue"], [48.500, "red"], [66, "blue"], [84, "red"]]) man(x, 62, 9.500, K[c2]); }
+      else { q.line([72, 60, 72, 11], 1.3); for (const x of [14, 38]) sp(x, 62, 15); for (const [x, c2] of [[20, "blue"], [76, "blue"], [48, "red"]]) man(x, x === 48 ? 59 : 56, 14, K[c2]); } },
+    battle(q){ const K = q.K; q.line([12, 72, 36, 74, 62, 73, 86, 75], .9); q.path(circ(48.500, 40, 21), K.red); q.path(circ(48.500, 40, 15), K.gold, .8); q.path(circ(48.500, 40, 9.500), K.red, .8); sw(q, 29, 60, .7, 56); sw(q, 68, 60, -.7, 56); if (q.big){ q.line([10, 69, 25, 72], 1.2); q.line([73, 71, 88, 68], 1.2); } },
+    miracle(q){ const K = q.K; q.path("M38 37C40 43 29 47 30 57C31 66 38 71 40 76H57C59 71 66 66 67 57C68 47 57 43 59 37Z", K.rust); q.path("M36 37C36 33.500 61 33.500 61 37C61 40.500 36 40.500 36 37Z", K.gold); q.path("M38 41C30 40 28 45 31.500 50M59 41C67 40 69 45 65.500 50", null, 1.4); q.line([30.500, 54, 66.500, 54], 1); q.line([30.800, 60, 66.200, 60], 1); if (q.big) { q.line([32, 57, 65, 57], .6); q.hatch(58, 72, 65, 62, 4); } },
+    voice(q){ const K = q.K; q.path("M18 37C8 36 8 24 18 23C19 13 33 10 39 17C45 8 62 9 64 19C73 14 84 19 81 27C90 29 87 38 78 37Z", K.cloud); if (q.big){ q.path("M27 31C33 34 39 32 41 28M52 31C58 34 65 32 67 27M39 17C36 19 35 22 36 24", null, .7); } q.path("M7 73C22 69 34 71 48 70C62 69 76 70 90 73", null, 1); if (q.big) q.path("M20 76C32 74 42 75 52 74M60 76C66 75 72 75 78 76", null, .6); },
+  };
+
+  /* ── what moves ── Redrawn a few times a second, like a flip book. */
+  const boil = T => Math.floor(T * 6), jit = (f, i) => sin(f * 12.9 + i * 78.2) * .9;
+  const inkFlame = (c, x, y, h, T, K, lw) => { const f = boil(T) % 4, j = i => jit(f, i) * h * .07, t = (k, dx, col, edge) => { const H = h * k; const d = "M" + (x + dx - H * .3) + " " + y + "C" + (x + dx - H * .58 + j(1)) + " " + (y - H * .3) + " " + (x + dx - H * .16) + " " + (y - H * .5 + j(2)) + " " + (x + dx + j(3) * 1.5) + " " + (y - H) + "C" + (x + dx + H * .08) + " " + (y - H * .66) + " " + (x + dx + H * .6 + j(4)) + " " + (y - H * .4) + " " + (x + dx + H * .3) + " " + y + "Z", p = new Path2D(d); if (edge){ c.lineWidth = lw + 4; c.strokeStyle = K.halo; c.stroke(p); } c.fillStyle = col; c.fill(p); c.lineWidth = lw; c.strokeStyle = K.ink; c.stroke(p); }; c.lineJoin = c.lineCap = "round"; t(1, 0, K.fire, 1); t(.52, 0, K.gold); };
+  const curl = (c, x, y, h, T, K, lw) => { c.save(); c.lineCap = "round"; const p = new Path2D("M" + x + " " + y + "C" + (x + 7) + " " + (y - h * .25) + " " + (x - 7) + " " + (y - h * .45) + " " + (x + 2) + " " + (y - h * .68) + "C" + (x + 8) + " " + (y - h * .85) + " " + (x + 1) + " " + (y - h) + " " + (x - 2) + " " + (y - h * .86)); c.setLineDash([h * .55, h * .28]); c.lineDashOffset = -Math.floor(T * 8) / 8 * h * .3; c.lineWidth = lw + 3; c.strokeStyle = K.halo; c.stroke(p); c.lineWidth = lw * .8; c.strokeStyle = K.ink; c.stroke(p); c.restore(); };
+  const strokes = (c, list, T, K, lw, col) => { c.save(); c.lineCap = "round"; const f = boil(T); list.forEach(([x0, y0, x1, y1], i) => { const u = T === REST ? .5 : fract(T * .22 - i * .03), b = u < .25 ? u / .25 : 1, z = u > .8 ? (u - .8) / .2 : 0; const X = k => mix(x0, x1, k) + jit(f % 3, i) * .25, Y = k => mix(y0, y1, k); if (b - z < .04) return; for (const [w, s] of [[lw + 4, K.halo], [lw * 1.9, K.ink], [lw * 1, col]]){ c.lineWidth = w; c.strokeStyle = s; c.beginPath(); c.moveTo(X(z), Y(z)); c.lineTo(X(b), Y(b)); c.stroke(); } }); c.restore(); };
+  function banner(c, x, y, L, H, T, K, lw){
+    const n = 9, top = [], bot = [], amp = H * .13;
+    for (let i = 0; i <= n; i++){ const u = i / n, w = sin(u * 5.2 - T * 3.1) * amp * (.15 + u) + u * H * .06; top.push([x + L * u - Math.abs(w) * .12, y + w]); bot.push([x + L * u - Math.abs(w) * .12, y + H + w * .8]); }
+    poly(c, [...top, [x + L * .76, (top[7][1] + bot[7][1]) / 2], ...bot.reverse()].flat());
+    c.lineJoin = "round"; c.lineWidth = lw + 4; c.strokeStyle = K.halo; c.stroke(); c.fillStyle = K.red; c.fill(); c.lineWidth = lw; c.strokeStyle = K.ink; c.stroke();
+  }
+  // The pillar is cloud by day and fire by night (Exodus 40:38), so it follows the light or the dark map.
+  function column(x, y, h, w, p, n){
+    const s = [], step = h / n, b = w * .13; let d = "M" + (x - w / 2) + " " + y;
+    for (let i = 0; i < n; i++) d += "Q" + (x - w / 2 - b * (i % 2 ? 1.5 : 2.1) - p) + " " + (y - step * (i + .5)) + " " + (x - w / 2) + " " + (y - step * (i + 1));
+    d += "Q" + (x - w * .3) + " " + (y - h - w * .34) + " " + x + " " + (y - h - w * .12) + "Q" + (x + w * .34) + " " + (y - h - w * .4) + " " + (x + w / 2) + " " + (y - h);
+    for (let i = n - 1; i >= 0; i--) d += "Q" + (x + w / 2 + b * (i % 2 ? 2.1 : 1.5) + p) + " " + (y - step * (i + .5)) + " " + (x + w / 2) + " " + (y - step * i);
+    return new Path2D(d + "Z");
+  }
+  function parts(c, name, big, dark, T){
+    const K = INK[dark ? "dark" : "light"], lw = big ? 1.55 : 2.5;
+    if (name === "altar"){ curl(c, 50, 9, 20, T, K, lw); inkFlame(c, 48.500, 33, big ? 27 : 29, T, K, lw); }
+    if (name === "camp"){ if (big) curl(c, 51, 58, 22, T, K, lw * .9); inkFlame(c, big ? 51 : 62, big ? 74 : 74, big ? 12 : 15, T, K, lw * .9); }
+    if (name === "tabernacle" && dark){ c.save(); c.translate(43, 33); c.scale(.62, 1); inkFlame(c, 0, 0, 30, T, K, lw * 1.2); c.restore(); } else if (name === "tabernacle"){ const f = boil(T) % 3, p = column(44, 34, 31, 16, jit(f, 1) * .5, 5); c.lineJoin = "round"; c.lineWidth = lw + 4; c.strokeStyle = K.halo; c.stroke(p); c.fillStyle = K.white; c.fill(p); c.lineWidth = lw; c.strokeStyle = K.ink; c.stroke(p); c.lineWidth = lw * .6; const s = new Path2D("M41 31V" + (24 + jit(f, 2)) + "M41 20V" + (11 + jit(f, 3)) + "M47 28V" + (17 + jit(f, 4)) + "M47 13V8"); c.stroke(s); }
+    if (name === "army"){ const t = Math.floor(T * 8) / 8; banner(c, big ? 49 : 72.500, big ? 8 : 12, big ? 26 : 20, big ? 13 : 15, t, K, lw); }
+    if (name === "battle"){ const u = fract(T / 7) * 7, k = u < .5 ? 1 : u < .62 ? .7 : 0; if (k && T !== REST) strokes(c, [[48.500, 15, 48.500, 7], [40, 16, 34, 9], [57, 16, 63, 9]].map(a => a.map((v, i) => i > 1 ? mix(a[i - 2], v, k) : v)), REST, K, lw, K.gold); }
+    if (name === "miracle"){ const n = big ? 9 : 7, r = []; for (let i = 0; i < n; i++){ const a = -Math.PI * (.08 + .84 * i / (n - 1)), L = i % 2 ? 13 : 20; r.push([48.500 + cos(a) * 15, 33 + sin(a) * 9, 48.500 + cos(a) * (15 + L), 33 + sin(a) * (9 + L)]); } strokes(c, r, T, K, lw, K.gold); }
+    if (name === "voice"){ const n = big ? 5 : 3, f = boil(T) % 3; for (let i = 0; i < n; i++){ const a = -1 + 2 * i / (n - 1), u = T === REST ? 1 : Math.min(1, .72 + .4 * sin(Math.floor(T * 6) / 6 * 1.100 - i * .9)), y1 = 42 + 25 * u - Math.abs(a) * 2, w = big ? 3.800 : 5.500, x0 = 48.500 + a * 17, x1 = 48.500 + a * (17 + 19 * u); const d = [x0 - 1, 41.500, x0 + 1, 41.500, x1 + w * u + jit(f, i) * .4, y1, x1 - w * u, y1]; c.lineJoin = "round"; poly(c, d); c.lineWidth = lw + 3.500; c.strokeStyle = K.halo; c.stroke(); c.fillStyle = K.gold; c.fill(); c.lineWidth = lw * .75; c.strokeStyle = K.ink; c.stroke(); } }
+  }
+
+  function body(c, name, big, dark){ const q = pen(c, big, dark); DRAW[name](q); q.done(); }
+  function mark(c, kind, color, x, y, r, dark){
+    const K = INK[dark ? "dark" : "light"], k = r / 5;
+    c.save(); c.translate(x, y); c.scale(k, k); c.lineJoin = "round";
+    for (const d of SIL[kind]){ c.lineWidth = 4 / k; c.strokeStyle = K.halo; c.stroke(P(d)); }
+    for (const d of SIL[kind]){ c.fillStyle = dark ? tint(color, .1) : color; c.fill(P(d)); c.lineWidth = 1.1 / k; c.strokeStyle = K.ink; c.stroke(P(d)); }
+    c.restore();
+  }
+  return { REST, FOOT: [.481, .6], NAMES: Object.keys(DRAW), MOVES: new Set(["camp", "tabernacle", "altar", "army", "battle", "miracle", "voice"]), body, parts, mark };
+})();
+/* The Atlas's little models, drawn on the host map's own canvas and in its own panel. Plain canvas and DOM,
+   inside the iOS 15 floor. The logic is AtlasModelsCore (core.js); the drawings AtlasModelsInk.
+
+   AtlasModels(host) → { use, stage, rest, wake, covers, name, pick, aim, views, here, drawn }
 
    What the host gives (the Atlas already has every one of these, or one line away):
      h(tag, attrs, ...kids), btn(cls, label, click, more), head(title, sub), row(title, meta, click, lead), sect(text), note(...kids)
@@ -6799,90 +6897,92 @@ const AtlasModelsCore = (() => {
      fly({ x, y, s })              bring a spot to the middle of what the panel leaves free
      verse(ref, first)             a button or link that opens ref = { bi, ch, v1, v2 }
      refName(ref)                  "Joshua 8:18-22"
-     dark() → boolean, still (reduced motion), serif, sans (font lists for the canvas)
+     dark() → boolean, still (reduced motion; read each time), serif, sans (font lists for the canvas)
+     over(canvas)                  lay this clear canvas exactly over the map's own, under anything that takes a tap
+     hidden() → boolean            something else covers the map: nothing moves
 
    What the host calls:
      use(pack, P, print) → boolean   the entries. false: the pack belongs to another place table, and nothing shows
-     setPictures(pack) → Promise<boolean>   after the map can be used. Until then, and if it fails, small marks show
      stage(f) → Set of place rows    in draw(), after `taken` is set and before any place name. The rows returned are the
                                      ones a model stands for: draw no pin and no name for them.
                                      f = { cx, W, H, dpr, s, at, free, text, taken, hits, late, pal: { ink, halo, ring, sel } }
+     rest()                          the map is left: stop everything and give the memory back. stage() starts it again
+     wake()                          as a touch does: move for another twenty seconds. Also when what covered the map is gone
      covers(x, y) → boolean          a pin here would lie under a model: leave it out
      name(hit), pick(hit)            for hits of kind "model" and "group": what a screen reader says, and a tap
      aim(s) → { x, y, s } | null     where to fly for the entry that is open
      views                           { models, model }: panel views, each () → array of nodes
      here(row) → array               "Models here", for the panel of a place
-     drawn() → { level, groups: [[id, …]], named } of the last stage() */
+     drawn() → { level, groups: [[id, …]], named, live: [id, …], moving } of the last stage(); moving: a frame is booked
+
+   What moves lies on a second, clear canvas, so the map is not drawn again for it. A few models at a time, those nearest
+   the middle, and never far out, off screen, covered, in a hidden page or with reduced motion. */
 const AtlasModels = host => {
-  const C = AtlasModelsCore, { h, btn, head, row, sect, note } = host;
+  const C = AtlasModelsCore, I = AtlasModelsInk, { h, btn, head, row, sect, note } = host;
   const KIND = {}; C.KINDS.forEach(k => { KIND[k.id] = k; });
   const GRADE = [["Secure", "The sources agree on this site."], ["Probable", "The sources lean this way."], ["Proposed", "The site is debated or not known exactly."]];
   const BIG = C.LEVELS[C.LEVELS.length - 1], MARK = 20, FADE = 180;
   let E = [], X = [], byId = new Map(), on = true, kinds = new Set(C.KINDS.map(k => k.id));
-  let art = null, image = null, sheets = {}, sheetKey = "";
+  const MOST = 8, REST_AFTER = 20, SLOW = 1.5, EVERY = 125;       // how many move; seconds after the last touch, and to slow down in; ms between two drawings
+  const BOX = { w: .4, up: .46, down: .18, name: .2 }, PAD = .25;   // of a cell: what a model takes up, and how far a flame may rise above it
+  let sheets = {}, sheetKey = "";
   let memo = { key: "", list: [], level: C.LEVELS[0] }, boxes = [], last = { level: "", groups: [], named: 0 }, born = new Map();
+  let seen = [], names = [], live = [], portrait = null, frame = null, over = null, oc = null, inked = [];
+  let T = 40, tick = 0, woke = 0, fresh = true, inView = true, timer = 0, raf = 0;
 
   function use(pack, P, print){
     const got = C.read(pack, P, print);
     E = got ? got.E : []; X = got ? got.X : [];
+    for (const e of E) if (!I.NAMES.includes(e.pic)) e.pic = e.kind;       // a drawing that came with a later version
     byId = new Map(E.map(e => [e.id, e])); memo.key = "";
     return !!got;
   }
-  function setPictures(pack){
-    const a = C.art(pack);
-    if (!a) return Promise.resolve(false);
-    return new Promise(done => {
-      const im = new Image();
-      im.onload = () => { art = a; image = im; sheetKey = ""; born.clear(); host.refresh(); done(true); };
-      im.addEventListener("error", () => done(false));
-      im.src = a.src;
-    });
-  }
-  /* Each picture is scaled once, to the exact pixels this screen needs: drawing is then a plain copy, and stays sharp. */
-  function prepare(dpr){
+  const whole = (c, name, big, t) => { I.body(c, name, big, host.dark()); if (I.MOVES.has(name)) I.parts(c, name, big, host.dark(), t); };
+  /* Each model is drawn once, at the exact pixels this screen needs, without the part that moves and with it:
+     drawing the map is then a plain copy, and stays sharp. */
+  function prepare(dpr, l){
     const key = dpr + (host.dark() ? "d" : "l");
-    if (!image || key === sheetKey) return;
-    sheetKey = key; sheets = {};
-    for (const l of C.LEVELS) if (l.cell){
-      const px = Math.round(l.cell * dpr), cv = h("canvas"), c = cv.getContext("2d");
-      cv.width = px * art.cells.length; cv.height = px; c.imageSmoothingQuality = "high";
-      art.cells.forEach((name, i) => { const [x, y, z] = C.cell(art, name, l === BIG); c.drawImage(image, x, y, z, z, i * px, 0, px, px); });
-      dusk(c, cv.width, px);
-      sheets[l.id] = { cv, px };
+    if (key !== sheetKey){ sheetKey = key; sheets = {}; }
+    if (l.cell && !sheets[l.id]){
+      const px = Math.round(l.cell * dpr), up = Math.round(px * PAD), make = draw => {
+        const cv = h("canvas"), c = cv.getContext("2d"); cv.width = px * I.NAMES.length; cv.height = px + up;
+        I.NAMES.forEach((name, i) => { c.save(); c.beginPath(); c.rect(i * px, 0, px, px + up); c.clip(); c.translate(i * px, up); c.scale(px / 100, px / 100); draw(c, name); c.restore(); });
+        return cv;
+      };
+      sheets[l.id] = { body: make((c, name) => I.body(c, name, l === BIG, host.dark())), full: make((c, name) => whole(c, name, l === BIG, I.REST)), px, up };
     }
-  }
-  // On the dark map the pictures are dimmed a little, so they do not glare.
-  function dusk(c, w, hh){
-    if (!host.dark()) return;
-    c.globalCompositeOperation = "source-atop"; c.fillStyle = "rgba(12,22,30,.2)"; c.fillRect(0, 0, w, hh);
   }
 
   /* ── on the map ── */
   function grouped(s){
-    const st = host.state(), l = C.level(s, !!image), key = [l.id, s.toFixed(1), st.model, st.era, st.bi, st.ch, st.quiet, on, [...kinds]].join("|");
+    const st = host.state(), l = C.level(s), key = [l.id, s.toFixed(1), st.model, st.era, st.bi, st.ch, st.quiet, on, [...kinds]].join("|");
     if (memo.key !== key) memo = { key, level: l, list: !on || st.quiet ? [] : C.groups(C.shown(E, { kinds, era: st.era, bi: st.bi, ch: st.ch }), l, s, byId.get(st.model)) };
     return memo;
   }
   const samePlace = es => es.every(e => e.p === es[0].p);
   function stage(f){
-    prepare(f.dpr);
-    const { list, level: l } = grouped(f.s), rows = new Set(), seen = [], names = [], now = performance.now(), open = host.state().model;
-    const w = l.cell ? l.cell * .34 : 6, up = l.cell ? l.cell * .42 : 6, down = l.cell ? l.cell * .2 : 6, edge = l.cell || 14;
-    boxes = [];
+    const { list, level: l } = grouped(f.s); prepare(f.dpr, l);
+    const rows = new Set(), labels = [], now = performance.now(), open = host.state().model;
+    const w = l.cell ? l.cell * BOX.w : 6, up = l.cell ? l.cell * BOX.up : 6, down = l.cell ? l.cell * BOX.down : 6, edge = l.cell || 14;
+    boxes = []; seen = []; names = [];
     for (const g of list){
       const { at } = f, [x, y] = at(g.e);
       if (x < -edge || y < -edge || x > f.W + edge || y > f.H + edge) continue;
       const box = [x - w, y - up, x + w, y + down];
       rows.add(g.e.p.i); seen.push({ g, x, y }); boxes.push(box); f.taken.push(box);
       if (l.cell && g.all.length > 1){ const n = [x + l.cell * .3 - 10, y - l.cell * .32 - 10, x + l.cell * .3 + 10, y - l.cell * .32 + 10]; boxes.push(n); f.taken.push(n); }
-      f.hits.push({ x, y: y - l.cell * .1, kind: g.all.length > 1 ? "group" : "model", i: g.e.i, w, h: l.cell * .28 });
+      f.hits.push({ x, y: y - l.cell * (BOX.up - BOX.down) / 2, kind: g.all.length > 1 ? "group" : "model", i: g.e.i, w, h: l.cell * .28 });
     }
-    if (l.cell) for (const q of seen){ const n = nameAt(f, l, q, open); if (n) names.push(n); }
+    if (l.cell) for (const q of seen){ const n = nameAt(f, l, q, open); if (n) labels.push(n); }
+    choose(f, l, now, open);
+    const from = f.taken.length;
     f.late.push(() => {
       seen.sort((a, b) => a.y - b.y).forEach(q => paint(f, l, q, now, open));       // the nearer one in front
-      names.forEach(n => n());
+      labels.forEach(n => n());
+      names.push(...f.taken.slice(from));                                             // the names of places, written after the models
+      paintLive(); run();
     });
-    last = { level: l.id, groups: list.map(g => g.all.map(e => e.id)), named: names.length, seen: seen.length };
+    last = { level: l.id, groups: list.map(g => g.all.map(e => e.id)), named: labels.length, seen: seen.length };
     return rows;
   }
   /* Under the foot first, then right, left and above: the first spot with nothing in it. None free: no name,
@@ -6893,24 +6993,26 @@ const AtlasModels = host => {
     const sub = !big ? "" : more && !on ? (samePlace(g.all) ? more + 1 + " here" : "and " + more + " nearby") : KIND[e.kind].n + ["", ", probable site", ", site debated"][e.g];
     f.cx.font = font; const w1 = f.cx.measureText(e.p.n).width; f.cx.font = small;
     const wide = Math.max(w1, sub ? f.cx.measureText(sub).width : 0) + 6, tall = size + (big ? 17 : 5);
-    const spots = [[x, y + c * .22, "center"], [x + c * .38, y - tall / 2, "left"], [x - c * .38, y - tall / 2, "right"], [x, y - c * .46 - tall, "center"]], must = on || e.pic !== e.kind;
+    const spots = [[x, y + c * BOX.name, "center"], [x + c * .38, y - tall / 2, "left"], [x - c * .38, y - tall / 2, "right"], [x, y - c * (BOX.up + .04) - tall, "center"]], must = on || e.pic !== e.kind;
     const rect = ([tx, ty, side]) => { const x0 = side === "left" ? tx : side === "right" ? tx - wide : tx - wide / 2; return [x0, ty, x0 + wide, ty + tall]; };
     const cost = r => (r[0] < 2 || r[2] > f.W - 2 ? 1e6 : 0) + boxes.reduce((n, b) => n + Math.max(0, Math.min(r[2], b[2]) - Math.max(r[0], b[0])) * Math.max(0, Math.min(r[3], b[3]) - Math.max(r[1], b[1])), 0);
     if (must && !spots.some(p => { const r = rect(p); return r[0] >= 2 && r[2] <= f.W - 2 && f.free(r); })) spots.splice(0, 4, spots.slice(0, 3).reduce((a, b) => cost(rect(b)) < cost(rect(a)) ? b : a));
     for (const [i, [tx, ty, side]] of spots.entries()){
       const x0 = side === "left" ? tx : side === "right" ? tx - wide : tx - wide / 2, r = [x0, ty, x0 + wide, ty + tall];
       if ((r[0] < 2 || r[2] > f.W - 2 || !f.free(r)) && !(must && i === spots.length - 1)) continue;
-      f.taken.push(r); boxes.push([r[0] - 4, r[1] - 2, r[2] + 4, r[3] + 2]);
+      f.taken.push(r); names.push(r); boxes.push([r[0] - 4, r[1] - 2, r[2] + 4, r[3] + 2]);
       return () => { f.text(e.p.n, tx, ty + size / 2 + 2, font, f.pal.ink, f.pal.halo, side); if (sub) f.text(sub, tx, ty + size + 10, small, f.pal.ink, f.pal.halo, side); };
     }
     return null;
   }
   const covers = (x, y) => boxes.some(r => x > r[0] && x < r[2] && y > r[1] && y < r[3]);
 
+  // How far a model has faded in, 0 to 1. One not drawn before has yet to begin.
+  const grown = (id, now) => host.still ? 1 : born.has(id) ? Math.min(1, .05 + (now - born.get(id)) / FADE) : 0;
   function paint(f, l, { g, x, y }, now, open){
     const c = f.cx, e = g.e, on = e.id === open, id = l.id + e.id;
     if (!born.has(id)) born.set(id, now);
-    const age = host.still ? 1 : Math.min(1, .05 + (now - born.get(id)) / FADE);
+    const age = grown(id, now);
     if (age < 1) host.need();
     c.save();
     if (!l.cell){ c.globalAlpha = age; mark(c, e.kind, x, y, on ? 7 : 5); c.restore(); return; }
@@ -6920,9 +7022,9 @@ const AtlasModels = host => {
       c.globalAlpha = .8 * age; c.lineWidth = on ? 5 : 3.6; c.strokeStyle = f.pal.ring; c.stroke();
       c.globalAlpha = age; c.lineWidth = on ? 2.6 : 1.8; c.strokeStyle = on ? f.pal.sel : f.pal.ink; c.setLineDash([[], [6, 5], [.1, 4.6]][e.g]); c.stroke(); c.setLineDash([]);
     }
-    const a = sheets[l.id], z = a.px / f.dpr, snap = v => Math.round(v * f.dpr) / f.dpr;
+    const a = sheets[l.id];
     c.globalAlpha = age;
-    c.drawImage(a.cv, Math.max(0, art.cells.indexOf(e.pic)) * a.px, 0, a.px, a.px, snap(x - art.foot[0] * z), snap(y - art.foot[1] * z + (1 - age) * 4), z, z);
+    copy(c, live.some(q => q.g.e === e) ? a.body : a.full, a, e.pic, place(f, a, x, y, (1 - age) * 4));
     if (g.all.length > 1){
       const bx = x + l.cell * .3, by = y - l.cell * .32, r = l === BIG ? 11 : 9;
       c.beginPath(); c.arc(bx, by, r, 0, 7); c.fillStyle = f.pal.ink; c.fill(); c.lineWidth = 2; c.strokeStyle = f.pal.ring; c.stroke();
@@ -6930,21 +7032,69 @@ const AtlasModels = host => {
     }
     c.restore();
   }
-  /* Far out: one small mark per kind, each its own shape, so colour is never the only difference. No shape: a disc. */
-  const STAR = Array.from({ length: 10 }, (_, n) => { const r = n % 2 ? .6 : 1.4, a = n * Math.PI / 5 - Math.PI / 2; return [r * Math.cos(a), r * Math.sin(a)]; }).flat();
-  const SHAPES = {
-    city: [[-1, -1, 1, -1, 1, 1, -1, 1]], camp: [[0, -1.2, 1.25, .95, -1.25, .95]], tabernacle: [[-1.5, -.75, 1.5, -.75, 1.5, .75, -1.5, .75]],
-    temple: [[0, -1.35, 1.15, -.5, 1.15, 1, -1.15, 1, -1.15, -.5]], altar: [[-.7, -.9, .7, -.9, 1.35, 1, -1.35, 1]],
-    army: [[-1.25, -1.2, -.6, -1.2, -.6, 1.1, -1.25, 1.1], [-.32, -1.2, .32, -1.2, .32, 1.1, -.32, 1.1], [.6, -1.2, 1.25, -1.2, 1.25, 1.1, .6, 1.1]],
-    battle: [[-1.2, -.7, -.7, -1.2, 0, -.5, .7, -1.2, 1.2, -.7, .5, 0, 1.2, .7, .7, 1.2, 0, .5, -.7, 1.2, -1.2, .7, -.5, 0]],
-    miracle: [STAR], voice: [[-.45, -1.2, .45, -1.2, 1.35, 1.1, .55, 1.1, 0, -.4, -.55, 1.1, -1.35, 1.1]],
-  };
-  function mark(c, kind, x, y, r){
-    c.beginPath();
-    if (!SHAPES[kind]) c.arc(x, y, r * .95, 0, 7);
-    else for (const a of SHAPES[kind]){ for (let i = 0; i < a.length; i += 2) c[i ? "lineTo" : "moveTo"](x + a[i] * r, y + a[i + 1] * r); c.closePath(); }
-    c.lineJoin = "round"; c.lineWidth = 3; c.strokeStyle = "#fff"; c.stroke(); c.fillStyle = KIND[kind].c; c.fill();
+  const column = pic => Math.max(0, I.NAMES.indexOf(pic));
+  const copy = (c, sheet, a, pic, r) => c.drawImage(sheet, column(pic) * a.px, 0, a.px, a.px + a.up, ...r);
+  const place = (f, a, x, y, drop) => { const snap = v => Math.round(v * f.dpr) / f.dpr, z = a.px / f.dpr, u = a.up / f.dpr; return [snap(x - I.FOOT[0] * z), snap(y - I.FOOT[1] * z - u + drop), z, z + u]; };
+  const mark = (c, kind, x, y, r) => I.mark(c, kind, KIND[kind].c, x, y, r * 1.04, host.dark());
+
+  /* ── what moves ── */
+  function choose(f, l, now, open){
+    if (fresh){ fresh = false; woke = now; }
+    frame = { W: f.W, H: f.H, dpr: f.dpr, l };
+    const far = ({ g, x, y }) => g.e.id === open ? -1 : Math.hypot(x - f.W / 2, y - f.H * .45);
+    live = !l.cell || host.still ? [] : seen.filter(q => I.MOVES.has(q.g.e.pic) && q.x > 0 && q.y > 0 && q.x < f.W && q.y < f.H && grown(l.id + q.g.e.id, now) === 1)
+      .sort((a, b) => far(a) - far(b)).slice(0, MOST - (portrait && portrait.cv.isConnected ? 1 : 0));
   }
+  const idle = () => (performance.now() - woke) / 1000, rested = () => idle() >= REST_AFTER + SLOW;
+  // At rest no light is left hanging over a battle: it has its finished pose, the others stop where they are.
+  const pose = e => rested() && e.pic === "battle" ? I.REST : T + e.i * 1.37 % 7;
+  function lay(){
+    over = h("canvas", { class: "am-live", "aria-hidden": "true" }); oc = over.getContext("2d"); host.over(over);
+    new IntersectionObserver(all => { inView = all[all.length - 1].isIntersecting; inView ? run() : stop(); }).observe(over);
+  }
+  // What lies in front of a moving part (a nearer model, a count, a name) is cut out of it.
+  function paintLive(){
+    const f = frame, w = f && live.length ? Math.round(f.W * f.dpr) : 0, hh = w && Math.round(f.H * f.dpr);
+    if (!over){ if (!f || !f.l.cell) return; lay(); }
+    if (over.width !== w || over.height !== hh){ over.width = w; over.height = hh; inked = []; if (w){ over.style.width = f.W + "px"; over.style.height = f.H + "px"; } }
+    if (!w) return;
+    const { l, dpr } = f, a = sheets[l.id], gone = "destination-out", meets = r => inked.some(q => r[0] < q[0] + q[2] && r[0] + r[2] > q[0] && r[1] < q[1] + q[3] && r[1] + r[3] > q[1]);
+    oc.setTransform(dpr, 0, 0, dpr, 0, 0);
+    inked.forEach(r => oc.clearRect(r[0] - 1, r[1] - 1, r[2] + 2, r[3] + 2)); inked = [];
+    for (const q of seen){                                                            // the farther ones first: stage() has put them in order
+      const e = q.g.e, r = place(f, a, q.x, q.y, 0), moves = live.includes(q);
+      if (meets(r)){ oc.globalCompositeOperation = gone; copy(oc, moves ? a.body : a.full, a, e.pic, r); oc.globalCompositeOperation = "source-over"; }
+      if (!moves) continue;
+      oc.save(); oc.beginPath(); oc.rect(...r); oc.clip(); oc.translate(r[0], r[1] + a.up / dpr); oc.scale(r[2] / 100, r[2] / 100);
+      I.parts(oc, e.pic, l === BIG, host.dark(), pose(e)); oc.restore();
+      inked.push(r);
+    }
+    oc.globalCompositeOperation = gone;
+    for (const { g, x, y } of seen) if (g.all.length > 1){ oc.beginPath(); oc.arc(x + l.cell * .3, y - l.cell * .32, (l === BIG ? 11 : 9) + 1, 0, 7); oc.fill(); }
+    names.forEach(r => oc.fillRect(r[0], r[1], r[2] - r[0], r[3] - r[1]));
+    oc.globalCompositeOperation = "source-over";
+  }
+  const mayMove = () => !!frame && !!frame.l.cell && (live.length > 0 || !!portrait) && inView && !!over && over.isConnected && !document.hidden && !host.hidden() && !host.still;
+  function run(){
+    if (timer || raf || !mayMove() || rested()) return;
+    tick = performance.now(); book();
+  }
+  // A timer for the wait and a frame for the drawing: the device is woken eight times a second, not sixty.
+  const book = () => { timer = setTimeout(() => { timer = 0; raf = requestAnimationFrame(step); }, EVERY); };
+  function stop(){ clearTimeout(timer); cancelAnimationFrame(raf); timer = raf = 0; }
+  function step(){
+    raf = 0;
+    if (portrait && !portrait.cv.isConnected) portrait = null;
+    if (!mayMove()) return;
+    const now = performance.now(), dt = Math.min(.5, (now - tick) / 1000);
+    tick = now; T += dt * Math.min(1, Math.max(0, 1 - (idle() - REST_AFTER) / SLOW));
+    paintLive(); if (portrait) portrait.draw();
+    if (!rested()) book();                       // at rest nothing runs until the next touch
+  }
+  function wake(){ woke = performance.now(); run(); }
+  function rest(){ stop(); live = []; seen = []; portrait = frame = null; fresh = true; paintLive(); }
+  document.addEventListener("visibilitychange", () => { document.hidden ? stop() : run(); });
+  for (const k of ["pointerdown", "pointerup", "wheel", "keydown"]) window.addEventListener(k, wake, { passive: true, capture: true });
 
   /* ── taps ── */
   const name = q => {
@@ -6962,16 +7112,17 @@ const AtlasModels = host => {
   const aim = s => { const e = byId.get(host.state().model); return e ? { x: e.x, y: e.y, s: Math.max(26000, Math.min(s, 40000)) } : null; };
 
   /* ── the panel ── */
-  const picture = (pic, kind, size) => {
-    const d = Math.min(window.devicePixelRatio || 1, 2.5), cv = h("canvas", { class: "am-pic", "aria-hidden": "true" }), c = cv.getContext("2d");
-    cv.width = cv.height = Math.round(size * d); cv.style.width = cv.style.height = size + "px";
-    if (image){ const [x, y, z] = C.cell(art, pic, true); c.imageSmoothingQuality = "high"; c.drawImage(image, x, y, z, z, 0, 0, cv.width, cv.width); dusk(c, cv.width, cv.width); }
-    else { c.scale(d, d); mark(c, kind, size / 2, size / 2, 6); }
+  // The large one, of the entry that is open, moves as it does on the map.
+  const picture = (e, size) => {
+    const d = Math.min(window.devicePixelRatio || 1, 2.5), cv = h("canvas", { class: "am-pic", "aria-hidden": "true" }), c = cv.getContext("2d"), px = cv.width = cv.height = Math.round(size * d), k = px / 100 * .88;
+    const draw = t => { c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, px, px); c.setTransform(k, 0, 0, k, px * .06, px * .12); whole(c, e.pic, size > 50, t); };
+    cv.style.width = cv.style.height = size + "px"; draw(I.REST);
+    if (size > 60 && I.MOVES.has(e.pic)){ portrait = { cv, draw: () => draw(pose(e)) }; run(); }
     return cv;
   };
   const tiny = kind => { const cv = h("canvas", { class: "am-mark", "aria-hidden": "true" }), c = cv.getContext("2d"); cv.width = cv.height = MARK * 3; c.scale(3, 3); mark(c, kind, MARK / 2, MARK / 2, 5); return cv; };
   const ring = g => h("i", { class: "am-ring am-g" + g, "aria-hidden": "true" });
-  const entryRow = e => row(e.title, KIND[e.kind].n + (e.g ? ", " + GRADE[e.g][0].toLowerCase() : ""), () => host.open({ model: e.id }), picture(e.pic, e.kind, 44));
+  const entryRow = e => row(e.title, KIND[e.kind].n + (e.g ? ", " + GRADE[e.g][0].toLowerCase() : ""), () => host.open({ model: e.id }), picture(e, 44));
   const list = es => h("div", { class: "am-list" }, es.map(entryRow));
   const toggle = (label, yes, flip, lead, count) => btn("am-switch", [lead, h("span", { class: "am-label" }, label), count != null && h("span", { class: "am-count" }, String(count)), h("i", { class: "am-knob", "aria-hidden": "true" })],
     () => { flip(); host.refresh(); }, { role: "switch", "aria-checked": String(yes) });
@@ -6987,7 +7138,7 @@ const AtlasModels = host => {
       const all = kinds.size === C.KINDS.length;
       return [head("Models", E.length + " cities, altars, battles and more"),
         toggle("Show models", on, () => { on = !on; }),
-        on && h("div", { class: "am-kinds" }, C.KINDS.map(k => toggle(k.many, kinds.has(k.id), () => { kinds.has(k.id) ? kinds.delete(k.id) : kinds.add(k.id); }, [picture(k.id, k.id, 46), tiny(k.id)], E.filter(e => e.kind === k.id).length))),
+        on && h("div", { class: "am-kinds" }, C.KINDS.map(k => toggle(k.many, kinds.has(k.id), () => { kinds.has(k.id) ? kinds.delete(k.id) : kinds.add(k.id); }, [picture({ pic: k.id }, 46), tiny(k.id)], E.filter(e => e.kind === k.id).length))),
         on && btn("am-all", all ? "Hide all kinds" : "Show all kinds", () => { kinds = new Set(all ? [] : C.KINDS.map(k => k.id)); host.refresh(); }),
         note("Far out you see the small mark. Closer in, the model. A number means that more than one stands there: tap it to come closer, or to list them."),
         sect("Look through a kind"),
@@ -7001,7 +7152,7 @@ const AtlasModels = host => {
       const e = byId.get(host.state().model);
       if (!e) return [head("Models", "")];
       const near = E.filter(o => o.p === e.p && o !== e);
-      return [h("div", { class: "am-top" }, head(e.title, KIND[e.kind].n), picture(e.pic, e.kind, 116)),
+      return [h("div", { class: "am-top" }, head(e.title, KIND[e.kind].n), picture(e, 116)),
         h("p", { class: "am-line" }, e.note),
         h("dl", { class: "am-facts" }, [["When", e.when], ["Where", e.p.n + (e.p.modern && e.p.modern !== e.p.n ? " (" + e.p.modern + ")" : "")]].map(([k, v]) => h("div", {}, h("dt", {}, k), h("dd", {}, v)))),
         h("p", {}, ring(e.g), h("b", {}, GRADE[e.g][0] + " "), GRADE[e.g][1]),
@@ -7012,7 +7163,7 @@ const AtlasModels = host => {
     },
   };
   const here = i => { const es = E.filter(e => e.p.i === i); return es.length ? [sect("Models here"), list(es)] : []; };
-  return { use, setPictures, stage, covers, name, pick, aim, views, here, drawn: () => last };
+  return { use, stage, rest, wake, covers, name, pick, aim, views, here, drawn: () => ({ ...last, live: live.map(q => q.g.e.id), moving: !!(timer || raf) }) };
 };
 const Atlas = (() => {
   const C = AtlasCore;
@@ -7038,13 +7189,14 @@ const Atlas = (() => {
   const spot = (lat, lon) => ({ x: C.px(lon), y: C.py(lat) });
   const LAND = [spot(33.4, 34.2), spot(30.9, 36.3)], BIBLE = [spot(43, 11), spot(28, 49)], WORLD = [spot(62, -125), spot(-36, 150)];
   const EXTENTS = [["The Land", LAND, 9000], ["Bible world", BIBLE, 9000], ["World", WORLD, 9000]];
-  const still = !!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)");
+  let still = !!(calm && calm.matches);
   const theme = () => document.documentElement.getAttribute("data-theme") === "light" ? "light" : "dark";
 
   /* ── what is on screen ── */
   const S = { door: null, place: null, journey: null, step: null, play: false, book: null, ch: null, measure: [], q: "", cat: "s", all: false, full: false, verses: 24, era: null, eras: false, realm: null, set: null, tribe: null, item: null, here: null, plate: null, model: null, group: null };
   const CLEAR = { place: null, journey: null, step: null, play: false, book: null, ch: null, verses: 24, eras: false, realm: null, set: null, tribe: null, item: null, here: null, plate: null, model: null, group: null };   // an era stays on until it is left
-  let stood = new Set(), marks = false, modelList = [], modelCanvases = [], wakes = 0, looked = "", modelsRead = false, modelsUp = false;   // the little models: see readModels
+  let stood = new Set(), marks = false, modelList = [], modelCanvases = [], wakes = 0, looked = "", modelsRead = false;   // the little models: see readModels
   let ix = null, jr = null, pictures = null;     // the index, the journeys once asked for, the picture markers once given
   let typed = "", asked = "";                    // the words in the page's search box, and those already searched for
   let root = null, map, cv, cx, keys, sheet, bar, pane, dock, foot, allBtn, eraBar, scaleEl, plateBox, plateImg;
@@ -7633,14 +7785,14 @@ const Atlas = (() => {
     if (marks) dots.push(...taken.splice(before));
     drawPlaces();
     late.forEach(f => f());
-    if (modelsUp && !root.dataset.models) root.dataset.models = "on";
+    if (modelList.length && !root.dataset.models) root.dataset.models = "on";
     const kmpx = 6371 * Math.cos(C.latOf(V.y) * Math.PI / 180) / V.s, n = [2000, 1000, 500, 200, 100, 50, 20, 10, 5, 2, 1].find(q => q / kmpx <= 110) || 1;
     scaleEl.firstChild.style.width = (n / kmpx).toFixed(1) + "px";
     scaleEl.lastChild.textContent = n + " km · " + (n > 9 ? Math.round(n * .6214) : Math.round(n * 6.214) / 10) + " miles";
     clearTimeout(keyTimer); keyTimer = setTimeout(syncKeys, 160);
     if (!opened){ opened = true; root.dataset.map = "on"; setTimeout(() => { loadRelief().then(readModels); usable.done(); }, 0); }
   }
-  // The models' pictures are scaled for one theme and one stay on the map: a change of either lets the old ones go.
+  // The models' drawings are made for one theme and one stay on the map: a change of either lets the old ones go.
   // The module makes them anew when `dpr` changes, so a hair's breadth is added for each look.
   function modelLook(){
     if (looked !== theme()){ if (looked) letModelsGo(); looked = theme(); }
@@ -7787,7 +7939,9 @@ const Atlas = (() => {
       S.play = false; sheet.querySelector(".at-act.pri").textContent = "Follow";
     });
     new ResizeObserver(size).observe(root);
-    new MutationObserver(() => { if (opened && root.isConnected && relief.theme !== theme()){ ground.stale = true; need(); loadRelief(); } })
+    if (calm) calm.addEventListener("change", e => { still = e.matches; if (opened && root.isConnected){ need(); if (S.door) show(); } });
+    new MutationObserver(() => models.wake()).observe($reader, { attributes: true, attributeFilter: ["hidden"] });       // a chapter over the map was closed
+    new MutationObserver(() => { if (opened && root.isConnected && relief.theme !== theme()){ ground.stale = true; need(); loadRelief(); if (S.door) show(); } })
       .observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
   }
   // Where the scale and the row of buttons cannot stand side by side, the scale goes above.
@@ -7871,7 +8025,7 @@ const Atlas = (() => {
     if (plateImg.src) plateImg.removeAttribute("src");
     plateBox.dataset.on = "";
     fly = null;
-    letModelsGo(); delete root.dataset.models;
+    models.rest(); letModelsGo(); delete root.dataset.models;
     dropRelief(); delete root.dataset.relief;
     if (realms.cv) realms.cv.width = realms.cv.height = 0;
     if (ground.cv) ground.cv.width = ground.cv.height = 0;
@@ -8388,7 +8542,7 @@ const Atlas = (() => {
         note("Coasts, lakes, rivers and today’s borders: Natural Earth, public domain."),
         STUDY.rm && note("Kingdoms and borders: drawn for this map from the Bible’s own town and border lists, Josephus, inscriptions, and the atlases of G. A. Smith (1915) and W. R. Shepherd (1911), both public domain. Far edges of empires: Cliopatria (Seshat Global History Databank), ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), ", changed."),
         STUDY.rd && note("Roman roads: Itiner-e, de Soto, Pazout, Brughmans and others, 2025, ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), ", simplified."),
-        STUDY.me && note("Little models: painted for this map, each tied to its place and verses.")];
+        STUDY.me && note("Little models: drawn for this map, each tied to its place and verses.")];
     },
   };
   /* The panels for the lists: one list, one thing in it, those that share a spot, Joshua's tribes, the old maps. */
@@ -8446,9 +8600,9 @@ const Atlas = (() => {
   // A name the models wrote, kept with the other names on the map.
   const nameKept = (s, x, y, al) => { const w = cx.measureText(s).width, x0 = al === "left" ? x : al === "right" ? x - w : x - w / 2; named.push({ n: s, box: [x0, y - 9, x0 + w, y + 9] }); };
   const models = AtlasModels({
-    // Its scaled pictures are let go with the landscape; `wakes` has them made again (see draw).
+    // Its drawings are let go with the landscape; `wakes` has them made again (see draw).
     h: (tag, attrs, ...kids) => { const e = h(tag, attrs || {}, ...kids); if (tag === "canvas" && !attrs) modelCanvases.push(e); return e; },
-    btn, head, row, sect, note, serif: SERIF, sans: SANS, still, need, openPlace,
+    btn, head, row, sect, note, serif: SERIF, sans: SANS, get still(){ return still; }, need, openPlace, over: c => cv.after(c), hidden: () => S.plate != null || !$reader.hidden,
     // The models step aside for a journey, a measuring line, and the lists and old maps.
     state: () => ({ model: S.model, group: S.group, era: S.era == null || !rm ? null : rm.maps[S.era].e, bi: S.book, ch: S.ch, quiet: S.journey != null || S.door === "measure" || !!S.set }),
     open: p => open({ door: S.door || "models", ...p }),
@@ -8465,9 +8619,7 @@ const Atlas = (() => {
       const [me, mp] = await Promise.all([loadPayload("me"), loadPayload("mp")]);
       if (!models.use(me, ix.P, C.placesPrint(mp.p))) return;       // made for another place list: the map does without
       modelList = me.e; need(); if (S.door) show();
-      if (STUDY.mi) await models.setPictures(await loadPayload("mi"));
-      modelsUp = true; need();
-    } catch (e){ modelsRead = false; }           // plain pins, or small marks; the next visit asks again
+    } catch (e){ modelsRead = false; }           // plain pins; the next visit asks again
   }
   Object.assign(VIEWS, models.views);
 
