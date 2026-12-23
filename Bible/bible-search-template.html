@@ -8739,7 +8739,7 @@ const Atlas = (() => {
     if (m && m.rd) wantRoads();
     if (eraBar) showBar();
     const view = !S.door ? null : S.door === "eras" && S.place == null && S.model == null && !S.group ? (!m || S.eras ? "eras" : S.realm != null ? "realm" : "era") : S.model != null ? "model" : S.group ? "models" : S.place != null ? "place" : S.journey != null ? "journey" : S.book != null ? "book" : S.set ? (S.plate != null ? "plate" : S.item != null ? "item" : S.here ? "here" : S.tribe != null ? "tribe" : VIEWS[S.set] ? S.set : "set") : S.door, had = sheet.contains(document.activeElement), pinned = keys.contains(document.activeElement);
-    const key = [view, S.place, S.journey, S.book, S.ch, S.era, S.realm, S.set, S.tribe, S.item, S.here, S.plate, S.model, S.group].join(), top = key === shown ? pane.scrollTop : 0, words = had ? document.activeElement.textContent : "", typing = had && document.activeElement.tagName === "INPUT";
+    const key = [view, S.place, S.journey, S.book, S.ch, S.era, S.realm, S.set, S.tribe, S.item, S.here, S.plate, S.model, S.group].join(), again = key === shown, top = again ? pane.scrollTop : 0, words = had ? document.activeElement.textContent : "", typing = had && document.activeElement.tagName === "INPUT";
     root.classList.toggle("sheeted", !!view);
     sheet.hidden = !view;
     snug();
@@ -8752,11 +8752,13 @@ const Atlas = (() => {
     if (view === "search") ["hm", "al", "pl"].forEach(want);
     if (S.set && SETS[S.set].pack) want(SETS[S.set].pack);
     showPlate();
-    bar.textContent = pane.textContent = "";
-    if (!view) return;
+    if (!view) return void (bar.textContent = pane.textContent = "");
     if (["place", "journeys", "search"].includes(view)) wantJourneys();
     if (view === "eras") wantRealms();
     const p = past[past.length - 1];
+    // A list arrived while words were being typed: the box stays, or a phone would put its keyboard away.
+    if (view === "search" && typing && again) return void document.activeElement.dispatchEvent(new Event("input"));
+    bar.textContent = pane.textContent = "";
     bar.append(p ? btn("at-back", "‹ " + nameOf(p.s), back) : "", Object.assign(tool("close", "Close", closeDoor), { className: "at-tool at-x" }));
     pane.append(h("div", { class: "at-view" }, VIEWS[view]()));
     pane.scrollTop = top;
@@ -9061,7 +9063,12 @@ const BOXES = ["home", "start", "explore", "tool"];
 let box = null;            // the one of them on show
 let acted = false;         // something was opened or chosen: the remembered place is not wanted any more
 let booting = false;       // the page is putting itself back: it leaves the keyboard where it is
-const here = () => ({ place: box ? document.body.dataset.place : "home", box: box || "home", y: window.scrollY, marks: _marksRev });
+// The book whose chapters are open among the books of Home or of Read.
+function openBookIn(b){
+  const book = b !== "tool" && document.querySelector((b === "home" ? "#home" : "#start") + ' [data-book][aria-expanded="true"]');
+  return book ? book.dataset.book : null;
+}
+const here = () => ({ place: box ? document.body.dataset.place : "home", box: box || "home", y: window.scrollY, marks: _marksRev, book: openBookIn(box || "home") });
 const underName = () => !under || under.place === "home" ? "Home" : under.place === "read" ? "the books" : under.place === "map" ? "the map"
   : under.box === "explore" ? "Explore" : under.place === "search" ? "your search" : SOURCES[source].name;
 function showBox(id){
@@ -9317,6 +9324,8 @@ function leaveMap(){
   mapBack = null;
   const to = !b ? { place: "home", box: "home" } : b.over || b, listed = to.box === "tool" ? selectSource(to.source, false, to.q) : showPlace(to.place);
   if (b && b.pos) return void readAt(b.pos, b.t).then(() => { if (!$reader.hidden && under) under.y = to.y || 0; });
+  const book = to.book && document.querySelector((to.box === "home" ? "#home" : "#start") + ' [data-book="' + to.book + '"]');
+  if (book) toggleBook(book);                      // the books were drawn again: the one that was open opens again
   // A list is as long as it was only once it has been drawn.
   if (to.y) Promise.resolve(listed).then(() => { if ($reader.hidden && box === to.box && (box !== "tool" || source === to.source)) landAt(to.y); });
   const on = document.querySelector('#places [aria-current="page"]');
