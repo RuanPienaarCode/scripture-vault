@@ -4159,18 +4159,19 @@ function closeStudy(toVerse){
    again: a phone cannot hold them all. The chapter's verses are kept, so the next verse of
    it costs nothing. */
 const cmpGot = {};         // translation → { at: "book.chapter", v: { verse: words } }
-let cmpTurn = Promise.resolve();   // one at a time, or the first would let go of a Bible the next still reads
-const verseIn = (...a) => cmpTurn = cmpTurn.catch(() => {}).then(() => readVerseIn(...a));
-async function readVerseIn(t, bi, ch, v){
-  const at = bi + "." + ch;
-  if (!cmpGot[t] || cmpGot[t].at !== at){
-    await ensureData([t]);
-    const got = {};
-    for (const r of D(t)) if (r[0] === bi && r[1] === ch) got[r[2]] = r[3];
-    cmpGot[t] = { at, v: got };
-    releaseUnusedTranslations();
-  }
-  return (cmpGot[t].v[v] || "").replace(/^¶\s*/, "");
+let cmpTurn = Promise.resolve();   // one is read at a time, or the first would let go of a Bible the next still wants
+function verseIn(t, bi, ch, v){
+  const at = bi + "." + ch, held = () => cmpGot[t] && cmpGot[t].at === at;
+  const words = () => {
+    if (!held()){
+      const got = {};
+      for (const r of D(t)) if (r[0] === bi && r[1] === ch) got[r[2]] = r[3];
+      cmpGot[t] = { at, v: got };
+    }
+    return (cmpGot[t].v[v] || "").replace(/^¶\s*/, "");
+  };
+  if (held() || _dcache[t]) return Promise.resolve(words());
+  return cmpTurn = cmpTurn.catch(() => {}).then(() => ensureData([t])).then(() => { const w = words(); releaseUnusedTranslations(); return w; });
 }
 async function renderCompare(box, t, bi, ch, v){
   const at = studyAt, order = [t].concat(TRANS.filter(x => x !== t));
@@ -5088,11 +5089,9 @@ function openStudy(t, bi, ch, v, verseEl, focus){
     if (sub){ draw(sub.dataset.sub); up.focus({ preventScroll: true }); }
     else if (read) readIn(read.dataset.readin);
     else if (dict){
-      const from = mapFrom();
-      Object.assign(from.pos, { v, study: true });
+      const from = { pos: { b: bi, c: ch, v, study: true }, t, over: Object.assign({}, under, { source, q: $q.value, mapBack }), before: wordsFrom };
       selectSource("words", true, dict.dataset.dict);
-      wordsFrom = from;
-      document.querySelector("#toolBack span").textContent = chName(bi, ch);
+      nameWordsBack(from);
     }
   });
   draw();
@@ -9229,9 +9228,27 @@ document.getElementById("explore").addEventListener("click", e => {
   const b = e.target.closest("[data-exp]");
   if (b) selectSource(b.dataset.exp, true);
 });
-let wordsFrom = null;        // the verse the dictionary was opened from: the way back goes there, not to Explore
+/* The dictionary opened from a verse leads back to that verse, not to Explore; and behind the
+   verse is again what it was opened over, be that a list, the map or an earlier trip here. */
+let wordsFrom = null;
+function nameWordsBack(from){
+  wordsFrom = from;
+  document.querySelector("#toolBack span").textContent = from ? chName(from.pos.b, from.pos.c) : "Explore";
+}
+function leaveWords(){
+  const b = wordsFrom;
+  showUnder(b.over);
+  mapBack = b.over.mapBack;
+  nameWordsBack(b.before);
+  readAt(b.pos, b.t).then(() => {
+    if ($reader.hidden) return;
+    if (under) under.y = b.over.y || 0;
+    const p = $reader.querySelector(".rv.studying");
+    if (p) focusVerse(p);
+  });
+}
 document.getElementById("toolBack").addEventListener("click", () => {
-  if (wordsFrom){ mapBack = wordsFrom; return leaveMap(); }
+  if (wordsFrom) return leaveWords();
   const s = source;
   go("explore");
   const b = document.querySelector('#explore [data-exp="' + s + '"]');
@@ -9335,13 +9352,18 @@ function mapFrom(){
 }
 const mapBackName = () => !mapBack ? "Home" : mapBack.pos ? chName(mapBack.pos.b, mapBack.pos.c)
   : mapBack.box === "tool" ? (mapBack.place === "search" ? "search" : SOURCES[mapBack.source].name) : mapBack.place === "explore" ? "Explore" : mapBack.place === "read" ? "the books" : "Home";
+// What a chapter or the map was opened over, shown again.
+function showUnder(to){
+  const listed = to.box === "tool" ? selectSource(to.source, false, to.q, to.mapBack) : showPlace(to.place);
+  const book = to.book && document.querySelector((to.box === "home" ? "#home" : "#start") + ' [data-book="' + to.book + '"]');
+  if (book) toggleBook(book);                      // the books were drawn again: the one that was open opens again
+  return listed;
+}
 function leaveMap(){
   const b = mapBack;
   mapBack = null;
-  const to = !b ? { place: "home", box: "home" } : b.over || b, listed = to.box === "tool" ? selectSource(to.source, false, to.q) : showPlace(to.place);
+  const to = !b ? { place: "home", box: "home" } : b.over || b, listed = showUnder(to);
   if (b && b.pos) return void readAt(b.pos, b.t).then(() => { if (!$reader.hidden && under) under.y = to.y || 0; });
-  const book = to.book && document.querySelector((to.box === "home" ? "#home" : "#start") + ' [data-book="' + to.book + '"]');
-  if (book) toggleBook(book);                      // the books were drawn again: the one that was open opens again
   // A list is as long as it was only once it has been drawn.
   if (to.y) Promise.resolve(listed).then(() => { if ($reader.hidden && box === to.box && (box !== "tool" || source === to.source)) landAt(to.y); });
   const on = document.querySelector('#places [aria-current="page"]');
@@ -9381,14 +9403,15 @@ $res.addEventListener("click", e => {
 
 let bibleWords = "";       // the Bible search keeps its own words; every other list opens unfiltered
 /* Opens one list. `focusInput`: it was asked for by name, so focus goes to where the reader
-   goes on from: the search box, or the title of a list. `words`: the box as it was left. */
-function selectSource(s, focusInput, words){
+   goes on from: the search box, or the title of a list. `words`: the box as it was left;
+   `back`: the map's way back, when the map is itself returned to. */
+function selectSource(s, focusInput, words, back){
   acted = true;
   if (source === "bible") bibleWords = $q.value;
   closePanel();
   const p = placeOf(s), moved = s !== source || box !== "tool" || document.body.dataset.place !== p;
   // The map asked for again keeps the way back it had; from a chapter, the chapter is the way back.
-  if (s === "maps" && !(box === "tool" && source === "maps" && ($reader.hidden || !curNav))) mapBack = mapFrom();
+  if (s === "maps" && !(box === "tool" && source === "maps" && ($reader.hidden || !curNav))) mapBack = back || mapFrom();
   if (!$reader.hidden){ hideReader(); under = null; }
   source = s;
   if (words != null) $q.value = words;
@@ -9402,8 +9425,7 @@ function selectSource(s, focusInput, words){
   document.getElementById("tool").dataset.source = s;
   document.getElementById("showMarks").hidden = p !== "notes";
   document.getElementById("toolBack").hidden = p !== "explore";
-  document.querySelector("#toolBack span").textContent = "Explore";
-  wordsFrom = null;
+  nameWordsBack(null);
   const title = document.getElementById("placeTitle");
   title.textContent = SOURCES[s].name;
   $viewHeading.textContent = SOURCES[s].name;
