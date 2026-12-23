@@ -536,7 +536,7 @@ const DATA_DIR = path.join(VAULT, "Bible", "search-data");
    on what exists by listing one folder — the same reason the Words tab keeps its
    dictionary in lex.json and ships only counts in the page. */
 function studyManifest() {
-  const m = { xr: false, xa: false, bx: false, mp: false, bm: false, bw: false, jr: false, hm: false, al: false, pl: false, mg: false, rl: false, rw: false, rd: false, rm: false, me: false, mi: false, il: [], cm: [] };
+  const m = { xr: false, xa: false, bx: false, mp: false, bm: false, bw: false, jr: false, hm: false, al: false, pl: false, mg: false, rl: false, rw: false, rd: false, rm: false, em: false, me: false, mi: false, il: [], cm: [] };
   if (!fs.existsSync(DATA_DIR)) return m;
   for (const f of fs.readdirSync(DATA_DIR)) {
     if (f === "xr.json") { m.xr = layerOn("xrefs"); continue; }
@@ -561,7 +561,7 @@ function studyManifest() {
     /* The Atlas's own packs: site grades, the two relief images, Roman roads,
        kingdoms and little models. Each is
        optional — without them the same map draws flat and ungraded. */
-    const at = f.match(/^(mg|rl|rw|rd|rm|me|mi)\.json$/);
+    const at = f.match(/^(mg|rl|rw|rd|rm|em|me|mi)\.json$/);
     if (at) { m[at[1]] = layerOn("places"); continue; }
     const il = f.match(/^il-(\d+)\.json$/);
     if (il && layerOn("interlinear")) { m.il.push(+il[1]); continue; }
