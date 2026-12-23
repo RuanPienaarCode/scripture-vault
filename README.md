@@ -5,7 +5,7 @@ notes, full-text search and reading in a pane, and an enrichment layer built fro
 datasets.
 
 **Start:** clone or download this repo → open the folder as a vault in Obsidian → allow
-community plugins → follow the setup wizard. No terminal needed.
+community plugins → press the book icon and follow the setup. No terminal needed.
 
 ---
 
@@ -17,44 +17,41 @@ community plugins → follow the setup wizard. No terminal needed.
 | **Search and reader** | A self-contained page hosted in an Obsidian view. Desktop and mobile. |
 | **Highlights and notes** | Highlight, bookmark and annotate any verse. Stored per verse, so they survive a rebuild or a change of translation. |
 | **Timeline and Translations** | Bible and church history on a single timeline, and two dozen English translations compared. |
-| **Bible Search plugin** | Ships with the vault. Runs the wizard, downloads text, builds the index. |
+| **Bible Search plugin** | Ships with the vault. Downloads the Bibles and extras you choose, and makes the page. |
 | **Teaching layout** | Drop article folders in `Teaching/` and they join the search index. |
-| **Layer packs** | Dictionary, prayers, On This Day, Church History and maps, fetched on demand. |
+| **Extras** | Dictionary, prayers, On This Day, Church History and maps, fetched on demand. |
 
 ## Setup
 
-The wizard asks two questions:
+Press the book icon in the ribbon. Setup asks two things, and nothing is downloaded until you
+press Download, with the size on the button.
 
-- **Where does the search page live?** Default: `Bible Search.html` at the vault root.
-- **Which translations?** KJV and BSB by default, WEB optional. All public domain
+- **Which translations?** BSB and KJV are ticked, WEB is optional. All public domain
   (the KJV except in the UK), from [bible.helloao.org](https://bible.helloao.org).
+- **Which extras?** Dictionary, maps and prayers are ticked. Church history, on this day and
+  the period maps can be added now or later, where you use them.
 
-A few minutes per translation, then it builds and opens. Click the book icon in the
-ribbon any time.
-
-Re-run from the command palette: **Bible Search: Run setup wizard** — that's also where
-you add the optional extras (dictionary, maps, church history, on this day, prayers).
-After editing content: **Bible Search: Rebuild search index** (or the button in
-Settings → Bible Search).
+You can start reading when the first Bible is ready. After you change your own notes, run
+**Bible Search: Refresh the Bible page** (or press Refresh in Settings → Bible Search).
 
 ### Adding it to a vault you already have
 
 Copy `.obsidian/plugins/bible-search/` into your vault's `.obsidian/plugins/`, enable
-**Bible Search** in Settings → Community plugins, and run the wizard. It fetches the
-search template from this repo if your vault doesn't have one.
+**Bible Search** in Settings → Community plugins, and press the book icon. Setup fetches the
+page file from this repo if your vault doesn't have one.
 
 ## Layout
 
 | Path | What it is |
 | --- | --- |
-| `.obsidian/plugins/bible-search/` | The plugin — view, wizard, downloader, index builder |
+| `.obsidian/plugins/bible-search/` | The plugin — view, setup, downloader, page builder |
 | `Bible/bible-search-template.html` | The search/reader UI template |
-| `Bible/build-bible-search.js` | Node builder — same output as the in-app rebuild, for CI |
+| `Bible/build-bible-search.js` | Node builder — makes the same page as the plugin, for CI |
 | `Bible/README.md` | The content contract: folder layout, verse-line format, anchor rules |
 | `tools/import-bible.js` | Node importer for any translation on bible.helloao.org |
 | `Teaching/` | Article folders — see its README |
 | `docs/` | Setup guide and the enrichment layout spec |
-| `data/` | Layer packs the wizard fetches on demand |
+| `data/` | The extras, fetched when someone asks for them |
 
 ## The enrichment layer (parked)
 
@@ -79,9 +76,8 @@ patent still control printing), **BSB** (public domain since 2023), and **WEB**.
 not whole-Bible storage, so they aren't offered and their text isn't in this repo. Hold
 the rights to one? `Bible/README.md` shows the exact file format to feed it in.
 
-> **Note: never share a built `Bible Search.html`** from a vault containing copyrighted
-> translations or articles — the page embeds the full text. Each person builds their
-> own; the wizard makes that painless.
+> **Note: check before you share a vault or its `Bible Search.html`** when it holds copyrighted
+> translations or articles. Each person can set up their own in a few minutes.
 
 **Datasets.** The parked enrichment kit vendors open data under `sources/` at the
 `v1.1.0` tag — attribution details are in `sources/README.md` there.
