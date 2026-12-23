@@ -755,15 +755,15 @@
      follows the lines. scroll-margin: a verse scrolled to must clear the header; the same
      line is READ_LINE in the script. */
   .reader-body .rv{position:relative;margin:0;padding:3px 0 3px 40px;border-radius:6px;font:400 var(--fs)/1.6 var(--scr);scroll-margin-top:56px}
-  .reader-body .rvn{position:absolute;left:0;top:1px;width:34px;height:38px;display:flex;align-items:center;justify-content:center;
-    font:600 13px/1 var(--sans);color:var(--muted);font-variant-numeric:tabular-nums}
+  .reader-body .rvn{position:absolute;left:0;top:1px;width:34px;height:38px;display:flex;align-items:center;justify-content:center;padding:0;
+    font:600 13px/1 var(--sans);color:var(--muted);font-variant-numeric:tabular-nums;background:none;border:0;border-radius:6px;cursor:pointer}
   .reader-body.has-study .rv{cursor:pointer}
   .reader-body.has-study .rv:hover{background:var(--code-bg)}
   .reader-body .rv.target .rvn{color:var(--accent)}
   .reader-body .rv.studying{background:var(--code-bg);box-shadow:0 0 0 1.5px var(--accent)}
   .reader-body .rv.studying .rvn{color:var(--accent)}
-  .reader-body .rv:focus{outline:2px solid var(--focus);outline-offset:2px}
-  .reader-body .rv:focus:not(:focus-visible){outline:none}
+  .reader-body .rvn:focus{outline:2px solid var(--focus);outline-offset:-2px}
+  .reader-body .rvn:focus:not(:focus-visible){outline:none}
   /* A highlight's colour is the READER's, so it arrives as an inline custom property:
      --hl is the set's own hex, --hl-tint and --hl-tint-l the same at reading strength in
      the dark and in the light. Computed in JS: color-mix() is not on the iOS 15 floor. */
@@ -829,52 +829,30 @@
     letter-spacing:.04em;text-transform:uppercase;white-space:nowrap}
   .reader-body.article .rtable tr:last-child td{border-bottom:0}
 
-  /* ── the study panel ────────────────────────────────────────────────────────
-     Tapping a verse in the reader opens one panel — cross-references, the
-     Hebrew/Greek word breakdown, book context, chapter commentary. In a phone or a
-     narrow Obsidian side pane it is the sibling immediately AFTER that verse's
-     <p class="rv">, an expander that leaves the verse in view. In a wide pane it is a
-     sticky rail beside the chapter (the grid rule further down). openStudy() and
-     placeStudy() decide which; there is only ever one panel in the document.
-
-     Note what is NOT used: position:fixed and viewport units. This page runs inside
-     the plugin's iframe, where both resolve against the iframe rather than the
-     visible pane — a rail pinned that way lands off-screen. position:sticky works
-     in flow and is correct in both. */
-  .study{width:100%;max-width:720px;margin:0;border:1px solid var(--line);border-radius:var(--radius);
-    background:var(--code-bg);overflow:hidden;text-indent:0}
-  .reader-body > .study{margin:4px 0 18px}
-  /* Beside the chapter, or scrolled deep into a long card, the verse it belongs to may
-     be out of sight, so the card says which verse that is and offers the way back. */
-  .study-ref{display:flex;align-items:center;gap:10px;padding:10px 14px;
-    border-bottom:1px solid var(--line);background:var(--panel)}
-  .study-ref button{font-family:var(--sans);font-size:12.5px;font-weight:400;letter-spacing:.03em;
-    color:var(--accent);background:none;border:none;padding:0;cursor:pointer;text-align:left}
-  .study-ref button:hover{text-decoration:underline}
-  .study-ref .spacer{flex:1}
-  /* Sized so the tabs sit on as few lines as possible inside the rail — at
-     11.5px/11px padding "Commentary" alone wrapped, which read as a layout
-     accident. Six tabs (Notes joined them) no longer fit on one line at 380px and
-     take two, which is what wrap has always been here for: a narrower pane or a
-     larger base font would have done the same. */
-  .study-tabs{display:flex;flex-wrap:wrap;gap:5px;padding:9px 12px;border-bottom:1px solid var(--line)}
-  /* Shape from .pill; size, and the quiet resting state the rail wants, from here.
-     Transparent border rather than --line: six of these sit in a 380px rail and a
-     visible outline on every one of them reads as a grid of boxes. */
-  .study-tabs button{font-size:11px;padding:4px 9px;background:none;border-color:transparent}
+  /* ── the verse card ─────────────────────────────────────────────────────────
+     Choosing a verse in the reader opens one card: its colours, the four things to do with
+     it, the reader's note, and a tab for each study layer the vault has. In a wide pane it
+     is a column beside the chapter (the grid rule further down), in any other a sheet at the
+     foot of it that leaves the verse in sight: showVerse() scrolls for that. */
+  .study{position:fixed;left:212px;right:0;bottom:0;z-index:20;max-height:66%;display:flex;flex-direction:column;overflow:hidden;
+    background:var(--panel);border-top:1px solid var(--line);border-radius:16px 16px 0 0;box-shadow:var(--shadow-pop);animation:sheet .26s var(--ease)}
+  .study.again{animation:none}
+  .reader.has-card{padding-bottom:66vh}        /* the last verses can be scrolled clear of the sheet */
+  .study-ref{display:flex;align-items:center;gap:4px;min-height:52px;padding:4px 8px 0 16px}
+  .study-ref h2{flex:1;min-width:0;font:600 17px/1.3 var(--sans)}
+  .study-back{min-height:44px;padding:0;font:inherit;color:inherit;text-align:left;background:none;border:0;cursor:pointer}
+  .study-up{margin-left:-12px}
+  .study .study-ref .icb{width:44px;height:44px}
+  /* On as few lines as the card allows; on a phone, one line that scrolls. */
+  .study-tabs{display:flex;flex-wrap:wrap;gap:2px;padding:2px 12px 6px}
+  .study-tabs button{font-size:13px;padding:5px 10px;background:none;border-color:transparent}
   /* :not(), because a bare .study-tabs button:hover is (0,2,1) and would outrank
      .pill[aria-selected="true"] at (0,2,0) — hovering the CHOSEN tab would have taken
      its accent border off, which is not what the quiet resting state is for. */
   .study-tabs button:hover:not([aria-selected="true"]){border-color:transparent}
-  .study-tabs .spacer{flex:1}
-  .study-close{font-size:15px;line-height:1;color:var(--muted-2);background:none;border:none;
-    cursor:pointer;padding:4px 6px;font-family:var(--sans)}
-  .study-close:hover{color:var(--ink)}
-  .study-body{padding:13px 15px;font-size:13.5px;font-weight:400;line-height:1.65}
-  /* The panel is a tab stop of its own (tabindex="0", see openStudy): in the side-by-
-     side layout it scrolls, and a tab with nothing focusable in it — the Original
-     word table — could otherwise not be scrolled from the keyboard at all. Ring drawn
-     inside the card, and split in two for the iOS 15 floor like the global ring. */
+  .study-body{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;padding:4px 16px 16px;font-size:14px;font-weight:400;line-height:1.6}
+  /* A tab stop of its own beside the tabs, see openStudy(). Ring drawn inside the card, and
+     split in two for the iOS 15 floor like the global ring. */
   .study-body:focus{outline:2px solid var(--accent);outline-offset:-2px}
   .study-body:focus:not(:focus-visible){outline:none}
   .study-body p{margin:0 0 10px}
@@ -882,25 +860,34 @@
   .study-src{margin:10px 0 0;padding-top:9px;border-top:1px solid var(--line);
     color:var(--muted-2);font-size:11.5px;letter-spacing:.02em}
 
-  /* ── the Notes tab ───────────────────────────────────────────────────────────
-     The one tab in the study card that writes rather than reads: a row of
-     highlight sets, a bookmark toggle, and the reader's own note on this verse.
-     Everything here is sized to survive the 380px rail without wrapping into a
-     column of one-item rows. */
-  .mk-lab{font-family:var(--sans);font-size:10.5px;letter-spacing:.07em;text-transform:uppercase;
-    color:var(--muted-2);margin:0 0 6px;display:block}
-  .mk-lab:not(:first-child){margin-top:13px}
-  .mk-row{display:flex;flex-wrap:wrap;gap:5px;margin:0}
-  /* Shape and the selected treatment from .pill — these two rows used to be the only
-     "selected" on the page that wasn't gold. The swatch, the gap it needs and the
-     asymmetric padding that makes room for it stay here. */
-  .mk-sw{gap:6px;font-size:11.5px;padding:4px 10px 4px 7px;background:none}
-  .mk-sw i{width:11px;height:11px;border-radius:50%;background:var(--sw);flex:none;
-    border:1px solid rgba(128,128,128,.4)}
-  /* "None" is a set-shaped button with no colour, so clearing a highlight is the
-     same gesture as choosing one rather than a differently-shaped exception. */
-  .mk-none i{background:none;border-style:dashed}
-  .mk-plain{font-size:11.5px;padding:4px 11px;background:none}
+  /* ── the Notes tab: colours, the four actions, the note ── */
+  .mk-lab{font:600 15px/1.4 var(--sans);color:var(--ink);margin:0 0 6px;display:block}
+  .mk-lab:not(:first-child){margin-top:16px}
+  .mk-row{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+  /* Shape and the selected treatment from .pill; the swatch and its room are here. */
+  .mk-sw{gap:7px;font-size:13px;min-height:34px;padding:4px 12px 4px 9px;background:none}
+  .mk-sw i{display:flex;align-items:center;justify-content:center;width:14px;height:14px;border-radius:50%;background:var(--sw);flex:none}
+  .mk-sw i .ic{display:none;width:15px;height:15px;stroke-width:2.5;color:#141b30}
+  .mk-none i{background:none}
+  .mk-none i .ic{display:block;color:var(--muted)}
+  /* The five it comes with are dots, a finger wide each: the colour is their name. */
+  .mk-pick{align-items:center}
+  .mk-sw.dot{justify-content:center;width:44px;height:44px;margin:0 -3px;padding:0;border:0}
+  .mk-sw.dot:first-child{margin-left:-9px}
+  .mk-sw.dot[aria-pressed="true"]{background:none}
+  .mk-sw.dot i{width:26px;height:26px}
+  .mk-sw.dot[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--ink)}
+  .mk-sw.dot[aria-pressed="true"] i .ic{display:block}
+  .mk-none.dot[aria-pressed="true"]{visibility:hidden}      /* there is nothing to take off */
+  .mk-pick .mk-colours{width:44px;height:44px}
+  .mk-colours[aria-expanded="true"]{background:var(--sel);color:var(--ink)}
+  .mk-plain{font-size:13px;min-height:34px;padding:4px 12px;background:none}
+  .mk-acts{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin:8px 0 0}
+  .mk-act{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:56px;padding:6px 2px;
+    font:500 13px/1.2 var(--sans);color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:var(--r);cursor:pointer}
+  .mk-act:hover{border-color:var(--muted)}
+  .mk-act[aria-pressed="true"]{background:var(--sel);border-color:var(--accent);font-weight:600}
+  .mk-act[aria-pressed="true"] .ic{color:var(--accent);fill:currentColor}
   /* Only ever seen when the clipboard was refused: the verse, ready to be copied
      by hand. The display:block here loses to the global [hidden] rule's
      !important, so hiding it needs nothing extra. */
@@ -908,30 +895,43 @@
     margin:8px 0 0;font-family:var(--sans);font-size:12.5px;font-weight:400;line-height:1.6;
     color:var(--ink);background:var(--panel);border:1px solid var(--accent);
     border-radius:9px;padding:8px 10px}
-  .mk-note{display:block;width:100%;min-height:104px;resize:vertical;
-    font-family:var(--sans);font-size:13px;font-weight:400;line-height:1.65;color:var(--ink);
-    background:var(--panel);border:1px solid var(--line);border-radius:9px;padding:9px 11px}
+  .mk-note{display:block;width:100%;height:112px;min-height:64px;resize:vertical;
+    font:400 16px/1.45 var(--sans);color:var(--ink);
+    background:var(--bg);border:1px solid var(--muted);border-radius:var(--r);padding:10px 12px}
   .mk-note:focus{outline:2px solid var(--accent);outline-offset:1px}
   /* Reserves its line whether or not it is saying anything, so "Saved" appearing
      under the box cannot push the box itself up under the cursor mid-sentence. */
-  .mk-said{font-family:var(--sans);font-size:11px;letter-spacing:.03em;color:var(--muted-2);
-    margin:6px 0 0;min-height:1.25em}
+  .mk-said{font-size:13px;color:var(--muted);margin:4px 0 0!important;min-height:1.6em}
+  .mk-said:empty::before{content:"Saves by itself"}
   .mk-said.bad{color:var(--otd-orth)}
   /* The colour editor, folded out of the ＋ / ✎ buttons. A fixed palette rather
      than <input type="color">: the native picker is uneven on the mobile engines
      this page has to reach, and ten swatches are a faster choice anyway. */
-  .mk-edit{margin:10px 0 0;padding:10px 11px;border:1px solid var(--line);border-radius:9px;
-    background:var(--panel)}
+  .mk-edit{margin:6px 0 12px;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--bg)}
   .mk-edit input[type="text"]{width:100%;font-family:var(--sans);
-    font-size:12.5px;font-weight:400;color:var(--ink);background:var(--code-bg);
-    border:1px solid var(--line);border-radius:7px;padding:6px 9px;margin:0 0 9px}
+    font-size:16px;font-weight:400;color:var(--ink);background:var(--bg);
+    border:1px solid var(--muted);border-radius:7px;min-height:44px;padding:6px 10px;margin:0}
   .mk-edit input[type="text"]:focus{outline:2px solid var(--accent);outline-offset:1px}
-  .mk-pal{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
-  .mk-pal button{width:22px;height:22px;border-radius:50%;background:var(--sw);cursor:pointer;
-    border:1px solid rgba(128,128,128,.4);padding:0}
-  .mk-pal button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--panel),0 0 0 4px var(--accent)}
+  .mk-pal{display:grid;grid-template-columns:repeat(5,44px);justify-content:space-between;margin:0 -8px 8px}
+  .mk-pal button{width:44px;height:44px;padding:0;background:none;border:0;border-radius:50%;cursor:pointer}
+  .mk-pal button::before{content:"";display:block;width:26px;height:26px;margin:auto;border-radius:50%;background:var(--sw)}
+  .mk-pal button[aria-pressed="true"]::before{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--ink)}
   .mk-btns{display:flex;flex-wrap:wrap;gap:6px}
   .mk-btns .warn{color:var(--otd-orth)}
+
+  /* ── Compare, and Look up ── */
+  .cmp section{padding:12px 0;border-top:1px solid var(--line)}
+  .cmp section:first-child{padding-top:0;border-top:0}
+  .cmp h3{font:600 14px/1.3 var(--sans)}
+  .cmp h3 span{font-weight:400;color:var(--muted)}
+  .study-body .cmp .scr{font:400 17px/1.5 var(--scr);margin:4px 0 2px}
+  .study-body .cmp .muted{margin:4px 0 2px}
+  .cmp .lnk,.lk+.lnk,.lk .lnk{text-decoration:underline;text-underline-offset:3px}
+  .lk-pick{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
+  .lk-pick button{min-height:36px;font-size:14px;padding:0 12px;color:var(--ink)}
+  .lk-word{padding:10px 0;border-top:1px solid var(--line)}
+  .lk-word p{margin:0}
+  .lk-word b{font:400 22px/1.3 var(--scr);margin-right:4px;unicode-bidi:isolate}
 
   /* ── the Marks tab ───────────────────────────────────────────────────────────
      Every mark in the vault, in canonical order. One row per verse, carrying
@@ -1323,8 +1323,9 @@
     .chapter .reader-foot{grid-area:3/1/4/2}
     .chapter .side,.chapter > .study{grid-area:2/2/4/3;display:block;position:sticky;top:52px;width:340px;height:calc(100vh - 52px);
       overflow-y:auto;margin:0;padding:0 16px 18px;background:var(--code-bg);border:0;border-left:1px solid var(--line);border-radius:0}
-    .chapter > .study{display:flex;flex-direction:column;overflow:hidden;padding:0}
-    .chapter > .study .study-body{flex:1;overflow-y:auto}
+    .chapter > .study{left:auto;right:auto;bottom:auto;z-index:auto;max-height:none;display:flex;overflow:hidden;padding:0;box-shadow:none;animation:none}
+    .chapter.has-card{padding-bottom:0}
+    .chapter > .study .mk-sw.dot[aria-pressed="true"] i{box-shadow:0 0 0 2px var(--code-bg),0 0 0 4px var(--ink)}
     .chapter.has-card .side{display:none}
   }
 
@@ -1370,7 +1371,10 @@
     .doors button{gap:12px}
     .panel,#popBooks{top:auto;left:0;right:0;bottom:0;width:auto;max-height:82%;border-width:1px 0 0;border-radius:16px 16px 0 0;animation:sheet .26s var(--ease)}
     #popBooks{height:86%;max-height:86%}
-    .panel>div{padding-bottom:84px}
+    .panel>div,.study .study-body{padding-bottom:84px}
+    .study{left:0}
+    .study-tabs{flex-wrap:nowrap;overflow-x:auto}
+    .mk-note{height:72px}
     .panel .opt.wide{display:none}
     .reader-head{top:54px;height:50px;padding:0 4px;gap:4px;transition:top .22s var(--ease)}
     body.tuck .reader-head{top:0}
@@ -1381,7 +1385,7 @@
     .reader-foot{padding:24px 18px}
     .ct{font-size:26px;margin-bottom:8px}
     .reader-body .rv{padding-left:34px;scroll-margin-top:108px}
-    .reader-body .rvn{left:-10px;width:44px;height:36px}
+    .reader-body .rvn{left:-10px;width:44px;height:44px;top:-3px}
     .hit .ref a,.card h3 a.openlink,.verse a.vnum{position:relative}
   }
   @keyframes sheet{from{transform:translateY(24px);opacity:0}}
@@ -1403,16 +1407,16 @@
     /* min-height rather than padding alone — padding tuned to one font-size
        drifts under another, and these all already center their content. */
     .srctabs button,button.chip,button.more,.btn,.lnk,.seg button,.row,.fake,.chs button,.books [data-book],
-    .pop button[role="menuitemradio"],.reader-head .tt,.study-ref button,.pl-offer button{min-height:44px}
-    .icb,.study-close{min-width:44px;min-height:44px}
+    .pop button[role="menuitemradio"],.reader-head .tt,.pl-offer button{min-height:44px}
+    .icb{min-width:44px;min-height:44px}
     .srctabs button{padding:8px 14px}
     /* The strips below the first: the study card's sub-tabs and the in-panel pickers. */
     .study-tabs button,.tx-pick button,
-    .cm-pick button,.chmap-scope button,.mk-sw,.mk-plain{min-height:44px}
+    .cm-pick button,.lk-pick button,.chmap-scope button,.mk-sw,.mk-plain{min-height:44px}
     /* The pickers centre their label once they are taller than their text. .mk-sw is
        already inline-flex for its colour swatch and needs nothing. */
     .study-tabs button,.tx-pick button,
-    .cm-pick button,.chmap-scope button,.mk-plain{display:inline-flex;align-items:center}
+    .cm-pick button,.lk-pick button,.chmap-scope button,.mk-plain{display:inline-flex;align-items:center}
     /* iOS zooms the page when a focused text control is under 16px and leaves it
        zoomed; inside the plugin's pane that strands the reader in a magnified page.
        The note box is the most-typed field on a phone. */
@@ -1475,12 +1479,16 @@
        query exists to stop — and the On This Day map chip fades. The caret still has to SAY open/closed, so only the transition goes;
        the [open] rotation itself stays and simply lands instantly. */
     .ch-perspitem>summary::before,.otd-map,.chmap>summary>.ic,#places,.reader-head{transition:none!important}
-    .panel{animation:none!important}
+    .panel,.study{animation:none!important}
   }
 </style>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+<symbol id="i-arrow-left" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7" /> <path d="M19 12H5" /></symbol>
+<symbol id="i-columns-2" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2" /> <path d="M12 3v18" /></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol>
+<symbol id="i-pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z" /> <path d="m15 5 4 4" /></symbol>
 <symbol id="i-book-a" viewBox="0 0 24 24"><path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H19a1 1 0 0 1 1 1v18a1 1 0 0 1-1 1H6.5a1 1 0 0 1 0-5H20" /> <path d="m8 13 4-7 4 7" /> <path d="M9.1 11h5.7" /></symbol>
 <symbol id="i-book-open" viewBox="0 0 24 24"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></symbol>
 <symbol id="i-bookmark" viewBox="0 0 24 24"><path d="M17 3a2 2 0 0 1 2 2v15a1 1 0 0 1-1.496.868l-4.512-2.578a2 2 0 0 0-1.984 0l-4.512 2.578A1 1 0 0 1 5 20V5a2 2 0 0 1 2-2z" /></symbol>
@@ -3614,9 +3622,11 @@ function markVerse(el, key){
   const old = el.querySelector(".vm");
   if (el.getAttribute("data-mk") !== (glyphs || null)){
     if (old) old.remove();
-    if (glyphs) el.insertAdjacentHTML("beforeend", '<span class="vm">' + (MARKS.bm[key] ? ic("bookmark") : "") + (MARKS.nt[key] ? ic("notebook-pen") : "") +
-      '<span class="sr-only">' + (MARKS.bm[key] ? " Bookmarked." : "") + (MARKS.nt[key] ? " Has a note." : "") + '</span></span>');
+    if (glyphs) el.insertAdjacentHTML("beforeend", '<span class="vm">' + (MARKS.bm[key] ? ic("bookmark") : "") + (MARKS.nt[key] ? ic("notebook-pen") : "") + '</span>');
   }
+  // What the signs say to the eye, the verse's button says to a screen reader.
+  const n = el.querySelector(".rvn");
+  if (n) n.setAttribute("aria-label", ["Verse " + el.dataset.v, set && "highlighted " + set.name, MARKS.nt[key] && "has a note", MARKS.bm[key] && "bookmarked"].filter(Boolean).join(", ") + ". Highlight, note and more");
   if (glyphs) el.setAttribute("data-mk", glyphs);
   else el.removeAttribute("data-mk");
 }
@@ -3692,7 +3702,6 @@ async function openVerse(t, bi, ch, v, dir, keep){
       // A copied canvas is empty: the small map's picture is copied over by hand.
       const drawn = ob.querySelectorAll("canvas");
       snap.node.querySelectorAll("canvas").forEach((c, i) => { if (drawn[i].width && drawn[i].height) c.getContext("2d").drawImage(drawn[i], 0, 0); });
-      snap.node.querySelectorAll(".study").forEach(el => el.remove());   // one card in the document, ever
     }
   }
   // Split builds: the reader may be the first thing to touch this translation.
@@ -3704,7 +3713,9 @@ async function openVerse(t, bi, ch, v, dir, keep){
     return;
   }
   if (seq !== openSeq) return;
-  const rows = D(t).filter(r => r[0] === bi && r[1] === ch);
+  const rows = D(t).filter(r => r[0] === bi && r[1] === ch), canStudy = studyTabsFor(bi).length > 0;
+  // The verses are one stop for the Tab key: this one, and the arrow keys from there.
+  const stop = [v, keep && keep.v].find(n => n && rows.some(r => r[2] === n)) || (rows[0] && rows[0][2]);
   const prev = chapterNav(bi, ch, -1), next = chapterNav(bi, ch, 1), name = esc(chName(bi, ch));
   const step = (n, d) => '<button type="button" class="icb" data-step="' + d + '" aria-label="' + (d < 0 ? "Previous" : "Next") + ' chapter"' +
     (n ? ' title="' + esc(chName(n[0], n[1])) + '"' : " disabled") + '>' + ic(d < 0 ? "chevron-left" : "chevron-right") + '</button>';
@@ -3727,11 +3738,10 @@ async function openVerse(t, bi, ch, v, dir, keep){
       let text = esc(r[3]);
       if (lastTerms.length) text = highlight(text, lastTerms);
       return '<p class="rv' + (isT ? " target" : "") + '" data-v="' + r[2] + '"' + (isT ? ' id="rv-target"' : "") +
-        '><span class="rvn">' + r[2] + '</span> <span class="rvt">' + text + '</span></p>';
+        '><button type="button" class="rvn" tabindex="' + (r[2] === stop ? 0 : -1) + '"' + (canStudy ? ' aria-expanded="false"' : "") + '>' + r[2] + '</button> <span class="rvt">' + text + '</span></p>';
     }).join("") || '<p class="muted">Chapter text not found.</p>');
   const foot = '<div class="reader-foot"><a class="obs" href="' + obsUrl(t, BOOKS[bi], ch, v) + '">Open in Obsidian</a>' +
     (next ? '<button type="button" class="btn pri" data-step="1">Next: ' + esc(chName(next[0], next[1])) + ic("chevron-right", true) + '</button>' : "") + '</div>';
-  const canStudy = studyTabsFor(bi).length > 0;
   openReader(head, body, canStudy ? "has-study" : "", foot,
     '<aside class="side" aria-label="In this chapter"><h2>In this chapter</h2><div class="side-map"></div><div class="side-notes"></div></aside>');
   // Which chapter is on screen, so what arrives later can check it is still the one being read.
@@ -3746,9 +3756,16 @@ async function openVerse(t, bi, ch, v, dir, keep){
   repaintMarks();
   mountReaderMap(t, bi, ch);
   if (canStudy) rbody.addEventListener("click", ev => {
-    if (ev.target.closest(".study")) return;         // clicks inside the panel are the panel's own
-    const p = ev.target.closest(".rv");
-    if (p && p.dataset.v) openStudy(t, bi, ch, +p.dataset.v, p);
+    const p = ev.target.closest(".rv"), n = ev.target.closest(".rvn");
+    if (p && p.dataset.v) openStudy(t, bi, ch, +p.dataset.v, p, !!n);
+  });
+  rbody.addEventListener("keydown", ev => {
+    const on = ev.target.closest(".rvn"), by = { ArrowUp: "previous", ArrowDown: "next" }[ev.key];
+    if (!on || !by || ev.altKey || ev.ctrlKey || ev.metaKey) return;
+    ev.preventDefault();
+    let p = on.parentNode;
+    do p = p[by + "ElementSibling"]; while (p && !p.classList.contains("rv"));
+    if (p){ focusVerse(p); showVerse(p); }
   });
   const tgt = document.getElementById("rv-target");
   // Arriving from a search hit opens the panel on that verse straight away — that
@@ -3757,12 +3774,13 @@ async function openVerse(t, bi, ch, v, dir, keep){
   // panel is inserted after it, so only what is below the target shifts.
   if (tgt && canStudy) openStudy(t, bi, ch, v, tgt);
   const held = keep && $reader.querySelector('.rv[data-v="' + keep.v + '"]');
-  if (tgt){ tgt.scrollIntoView({ block: "center", behavior: "instant" }); landAt(window.scrollY); }
+  if (tgt){ tgt.scrollIntoView({ block: "center", behavior: "instant" }); landAt(window.scrollY); showVerse(tgt); }
   else if (held){
     if (keep.study && canStudy) openStudy(t, bi, ch, keep.v, held);
     if (keep.top != null) landAt(window.scrollY + held.getBoundingClientRect().top - keep.top);
     else if (keep.v > 1) landOn(held);
     else landAt(0);
+    if (keep.study) showVerse(held);
   }
   else landAt(0);   // page flow: top of the chapter
   // Turn the old page over the freshly-mounted new one.
@@ -3946,8 +3964,8 @@ function parseHebrew(code){
 const parseMorph = (code, lang) => lang === "he" ? parseHebrew(code) : parseGreek(code);
 
 /* ── panel state and rendering ─────────────────────────────────────────────── */
-let studyAt = null;        // { t, bi, ch, v } — which verse the panel is showing
-let studyTab = "xr";       // remembered across verses: a reader working through a
+let studyAt = null;        // { t, bi, ch, v, tab, sub, up } — the verse the card is about, and what it shows
+let studyTab = "mk";       // remembered across verses: a reader working through a
                            // chapter in Greek shouldn't re-pick Original every verse
 let studyCommentator = null;   // likewise for the chosen commentary voice
 
@@ -3965,32 +3983,139 @@ function studyTabsFor(bi){
   if (STUDY.mp) tabs.push(["mp", "Map"]);
   return tabs;
 }
-/* Beside the chapter when the pane is wide enough, under its verse when not. Must match
-   the side-by-side breakpoint in the stylesheet. */
+/* Beside the chapter when the pane is wide enough, a sheet at the foot of it when not: the
+   stylesheet places it, so nothing moves when a tablet is turned. The width must match the
+   side-by-side breakpoint there. */
 const studyBeside = window.matchMedia ? matchMedia("(min-width:1075px)") : { matches: false };
-/* Moves the card, never rebuilds it: its note field may be in use, so the field, the
-   cursor and the words stay as they are. */
-function placeStudy(){
-  const panel = $reader.querySelector(".study"), verse = $reader.querySelector(".rv.studying");
-  if (!panel || !verse || _composing) return;       // compositionend calls this again
-  if (studyBeside.matches ? panel.parentNode === $reader : panel.previousElementSibling === verse) return;
-  const a = document.activeElement, held = panel.contains(a) ? a : null;
-  const from = held ? held.selectionStart : null, to = held ? held.selectionEnd : null;
-  if (studyBeside.matches) $reader.appendChild(panel); else verse.after(panel);
-  if (held) held.focus({ preventScroll: true });
-  if (typeof from === "number") held.setSelectionRange(from, to);
-}
-if (studyBeside.addEventListener) studyBeside.addEventListener("change", placeStudy);
 if (studyBeside.addEventListener) studyBeside.addEventListener("change", () => { if (curNav) mountReaderMap(curNav.t, curNav.bi, curNav.ch); });
-// `toVerse`: the reader dismissed the card, which may have been far taller than the pane.
+/* Scrolls no more than it must to have the verse under the header and above the sheet. Of a
+   verse too long for that, the beginning. */
+function showVerse(p){
+  const r = p.getBoundingClientRect(), card = document.querySelector(".study"), top = readLine() + 4;
+  const floor = window.innerHeight - 12 - (card && !studyBeside.matches ? card.offsetHeight : 0);
+  let by = r.bottom > floor ? r.bottom - floor : 0;
+  if (r.top - by < top) by = r.top - top;
+  if (by) landAt(window.scrollY + by);
+}
+// The keyboard is at one verse of the chapter at a time.
+function focusVerse(p){
+  $reader.querySelectorAll('.rvn[tabindex="0"]').forEach(b => { b.tabIndex = -1; });
+  const n = p.querySelector(".rvn");
+  n.tabIndex = 0;
+  n.focus({ preventScroll: true });
+}
+// `toVerse`: the reader dismissed the card, so the verse is where they go on.
 function closeStudy(toVerse){
   const el = document.querySelector(".study"), verse = $reader.querySelector(".rv.studying");
-  const under = el && el.parentNode !== $reader;
   if (el) el.remove();
   $reader.classList.remove("has-card");
-  if (toVerse && under && verse) verse.scrollIntoView({ block: "nearest", behavior: "instant" });
-  document.querySelectorAll(".reader-body .rv.studying").forEach(p => p.classList.remove("studying"));
   studyAt = null;
+  if (!verse) return;
+  verse.classList.remove("studying");
+  verse.querySelector(".rvn").setAttribute("aria-expanded", "false");
+  if (toVerse){ focusVerse(verse); showVerse(verse); }
+}
+
+/* ── one verse in every Bible of the vault ── They are read one after the other and let go
+   again: a phone cannot hold them all. The chapter's verses are kept, so the next verse of
+   it costs nothing. */
+const cmpGot = {};         // translation → { at: "book.chapter", v: { verse: words } }
+async function verseIn(t, bi, ch, v){
+  const at = bi + "." + ch;
+  if (!cmpGot[t] || cmpGot[t].at !== at){
+    await ensureData([t]);
+    const got = {};
+    for (const r of D(t)) if (r[0] === bi && r[1] === ch) got[r[2]] = r[3];
+    cmpGot[t] = { at, v: got };
+    releaseUnusedTranslations();
+  }
+  return (cmpGot[t].v[v] || "").replace(/^¶\s*/, "");
+}
+async function renderCompare(box, t, bi, ch, v){
+  const at = studyAt, order = [t].concat(TRANS.filter(x => x !== t));
+  box.innerHTML = '<div class="cmp">' + order.map((x, i) => '<section><h3>' + esc(transName(x)) + (i ? "" : ' <span>reading now</span>') + '</h3><p class="muted">Loading…</p></section>').join("") + '</div>';
+  const parts = Array.from(box.querySelectorAll("section"));
+  for (let i = 0; i < order.length; i++){
+    let html;
+    try {
+      const text = await verseIn(order[i], bi, ch, v);
+      html = text ? '<p class="scr">' + esc(text) + '</p>' : '<p class="muted">This verse is not in this Bible.</p>';
+      if (i) html += '<button type="button" class="lnk" data-readin="' + esc(order[i]) + '">Read the chapter in ' + esc(order[i]) + '</button>';
+    } catch (e){ html = '<p class="muted">' + esc(String((e && e.message) || e)) + '</p>'; }
+    if (studyAt !== at || at.sub !== "compare") return;
+    parts[i].lastChild.remove();
+    parts[i].insertAdjacentHTML("beforeend", html);
+  }
+}
+
+/* ── the words of a verse in the dictionary ── The page has no table of which original word
+   stands behind each English one, so this looks for the English word among the words the
+   dictionary gives for each Greek (or Hebrew) one, and says no more than that. */
+const PLAIN_WORDS = new Set(("a about after against all also am an and any are art as at away be because been before being but by came can come could did do does down even every for from gave give " +
+  "go had has hast hath have having he her hers him his how i if in into is it its let made make may me might mine more my nor not now o of off on one only or our out over own put said saith say says shall shalt she " +
+  "should so some such than that the thee their them then there these they thine this those thou though through thus thy to too under unto up upon us very was we went were what when where which while who whom whose why will wilt with would ye yet you your").split(" "));
+// "loved" and "loveth" are "love" to a dictionary. Every form is tried, the word as written first.
+const wordForms = w => {
+  const out = [w], m = /^(.{3,}?)(eth|est|ing|ed|es|s|ly)$/.exec(w);
+  if (m) out.push(m[1] + "e", m[1], m[1].replace(/i$/, "y"), m[1].replace(/(.)\1$/, "$1"));
+  return out.filter((x, i) => out.indexOf(x) === i);
+};
+function wordEntries(word, greek){
+  const rows = lex(), want = greek ? "G" : "H";
+  for (const w of wordForms(word)){
+    const re = new RegExp("(^|[^a-z])" + escRe(w) + "(?![a-z])", "i"), hits = [];
+    for (let i = 0; i < rows.length; i++){
+      const r = rows[i];
+      if (r[LEX_ID].charAt(0) !== want) continue;
+      const list = r[LEX_KJV].split(/,\s*/).filter(x => !/^X /.test(x)), k = list.findIndex(x => re.test(x));       // "X" marks an idiom
+      if (k < 0) continue;
+      // The word by itself before a phrase it stands in ("worshipper of God"), then what it means, then what it is mostly called.
+      const alone = list.some(x => x.replace(/\[[^\]]*\]|\([^)]*\)|[^A-Za-z' -]/g, "").replace(/^\s*(the|an?) /i, "").trim().toLowerCase() === w);
+      hits.push([i, (alone ? 0 : 4) + (re.test(r[LEX_DEF] + " " + r[LEX_DERIV]) ? 0 : 2) + k * 0.3 + list.length / 10]);
+    }
+    if (hits.length) return hits.sort((a, b) => a[1] - b[1] || a[0] - b[0]).map(h => h[0]);
+  }
+  return [];
+}
+// The dictionary puts some meanings after where the word comes from: "of uncertain affinity; a deity, …".
+const lexMeaning = r => {
+  const m = /;\s+((?:an?|the) .+)$/.exec(r[LEX_DERIV]);
+  return [m && m[1], r[LEX_DEF]].filter(Boolean).join("; ") || r[LEX_SENSES];
+};
+const LOOKUPS = 5;
+async function renderLookup(box, t, bi, ch, v){
+  const at = studyAt, live = () => studyAt === at && at.sub === "words";
+  if (!lexMeta()){
+    box.innerHTML = '<p class="muted">The Hebrew and Greek dictionary is not in your vault yet. You can add it in the plugin’s settings.</p>' +
+      (document.body.classList.contains("has-settings") ? '<button type="button" class="btn" data-settings>Open settings</button>' : "");
+    return;
+  }
+  box.innerHTML = '<p class="muted">Loading the dictionary…</p>';
+  let text;
+  try { await ensureLex(); text = await verseIn(t, bi, ch, v) || ""; }
+  catch (e){ if (live()) box.innerHTML = '<p class="muted">' + esc(String((e && e.message) || e)) + '</p>'; return; }
+  if (!live()) return;
+  const greek = bi > OT_LAST, seen = new Set(), words = [];
+  for (const w of foldQuotes(text).match(/[A-Za-z][A-Za-z'-]*/g) || []){
+    const k = w.toLowerCase().replace(/'s?$/, "");
+    if (k.length < 2 || PLAIN_WORDS.has(k) || seen.has(k)) continue;
+    seen.add(k);
+    const hits = wordEntries(k, greek);
+    if (hits.length) words.push([w.replace(/'s?$/, ""), k, hits]);
+  }
+  if (!words.length){ box.innerHTML = '<p class="muted">None of the words of this verse are in the dictionary.</p>'; return; }
+  box.innerHTML = '<div class="lk-pick" role="group" aria-label="Words of this verse">' + words.map(([w], i) =>
+    '<button type="button" class="pill" data-lk="' + i + '" aria-pressed="false">' + esc(w) + '</button>').join("") + '</div><div class="lk" aria-live="polite"></div>';
+  const show = n => {
+    const [w, k, hits] = words[n];
+    box.querySelectorAll("[data-lk]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.lk === n)));
+    box.querySelector(".lk").innerHTML = '<p class="muted">' + (greek ? "Greek" : "Hebrew") + ' words that can be put as “' + esc(w) + '”</p>' +
+      hits.slice(0, LOOKUPS).map(i => { const r = lex()[i]; return '<div class="lk-word"><p><b dir="auto"' + langAttr(r[LEX_LEMMA]) + '>' + esc(r[LEX_LEMMA]) + '</b> ' + esc(r[LEX_TRANSLIT]) + ' <span class="lexid">' + esc(r[LEX_ID]) + '</span></p>' +
+        '<p>' + esc(lexMeaning(r)) + '</p></div>'; }).join("") +
+      '<button type="button" class="lnk" data-dict="' + esc(k) + '">' + (hits.length > LOOKUPS ? "See all " + hits.length + " in" : "Open") + ' the dictionary</button>';
+  };
+  box.querySelectorAll("[data-lk]").forEach(b => b.addEventListener("click", () => show(+b.dataset.lk)));
+  show(0);
 }
 
 function renderXrefs(box, data, t, bi, ch, v){
@@ -4452,13 +4577,21 @@ function mountNotesTab(box, t, bi, ch, v){
 
   const setsShown = () => JSON.stringify(MARKS.sets);
   let shownSets = "";
-  const swatchRow = () =>
-    MARKS.sets.map(s =>
-      '<button class="pill mk-sw" data-set="' + esc(s.id) + '" style="--sw:' + esc(s.color) + '"' +
-      ' aria-pressed="' + (MARKS.hl[key] === s.id) + '"><i aria-hidden="true"></i>' + esc(s.name) + '</button>'
-    ).join("") +
-    '<button class="pill mk-sw mk-none" data-set="" aria-pressed="' + !MARKS.hl[key] + '">' +
-    '<i aria-hidden="true"></i>None</button>';
+  // Colours still called by their colour are dots; once a person has named one, the names show.
+  const swatchRow = () => {
+    const named = !MARKS.sets.every(s => HL_PALETTE.some(p => p[0] === s.name)), dot = named ? "" : " dot";
+    return MARKS.sets.map(s =>
+      '<button class="pill mk-sw' + dot + '" data-set="' + esc(s.id) + '" style="--sw:' + esc(s.color) + '"' +
+      ' aria-pressed="' + (MARKS.hl[key] === s.id) + '"' + (named ? "" : ' aria-label="' + esc(s.name) + '" title="' + esc(s.name) + '"') + '><i aria-hidden="true">' + ic("check") + '</i>' + (named ? esc(s.name) : "") + '</button>').join("") +
+      '<button class="icb mk-colours" aria-label="Edit colours" title="Edit colours" aria-expanded="' + !!editing + '">' + ic("pencil") + '</button>' +
+      '<button class="pill mk-sw mk-none' + dot + '" data-set="" aria-label="Remove highlight" title="Remove highlight" aria-pressed="' + !MARKS.hl[key] + '"><i aria-hidden="true">' + ic("x") + '</i>' + (named ? "None" : "") + '</button>';
+  };
+  const act = (cls, icon, label, more) => '<button type="button" class="mk-act ' + cls + '"' + (more || "") + '>' + ic(icon) + '<span>' + label + '</span></button>';
+  const pressMark = () => {
+    const b = box.querySelector(".mk-bm"), on = !!MARKS.bm[key];
+    b.setAttribute("aria-pressed", String(on));
+    b.lastChild.textContent = on ? "Saved" : "Bookmark";
+  };
 
   const editorHtml = () => {
     if (!editing) return "";
@@ -4489,21 +4622,18 @@ function mountNotesTab(box, t, bi, ch, v){
     typed = _composing = false;
     shownSets = setsShown();
     box.innerHTML =
-      '<span class="mk-lab">Highlight</span>' +
       '<div class="mk-row mk-pick" role="group" aria-label="Highlight this verse">' + swatchRow() + '</div>' +
-      '<div class="mk-row" style="margin-top:8px">' +
-        '<button class="pill mk-plain mk-bm" aria-pressed="' + !!MARKS.bm[key] + '">🔖 Bookmark</button>' +
-        '<button class="pill mk-plain mk-copy">⧉ Copy verse</button>' +
-        '<button class="pill mk-plain mk-colours" aria-pressed="' + !!editing + '">✎ Colours</button>' +
-      '</div>' +
+      editorHtml() +
+      '<div class="mk-acts">' + act("mk-bm", "bookmark", "Bookmark") + act("mk-copy", "copy", "Copy") +
+        act("mk-sub", "columns-2", "Compare", ' data-sub="compare"') + act("mk-sub", "book-a", "Look up", ' data-sub="words"') + '</div>' +
       // Shown only when the clipboard refuses — see copyToClipboard()'s third tier.
       '<textarea class="mk-share" readonly aria-label="Verse to copy" hidden></textarea>' +
-      editorHtml() +
       '<label class="mk-lab" for="mkNote">Your note on ' + esc(ref) + '</label>' +
       '<textarea class="mk-note" id="mkNote" spellcheck="true" maxlength="' + noteRoom(note) + '" ' +
-        'placeholder="What this verse says to you…">' + esc(note ? note.t : "") + '</textarea>' +
+        'placeholder="What this verse says to you">' + esc(note ? note.t : "") + '</textarea>' +
       '<p class="mk-said" role="status"></p>';
     wire();
+    pressMark();
     if (marksFrozen) say(marksFrozen, true);
   }
 
@@ -4540,7 +4670,7 @@ function mountNotesTab(box, t, bi, ch, v){
       if (again) again.focus();
     }
     pressSwatches();
-    box.querySelector(".mk-bm").setAttribute("aria-pressed", String(!!MARKS.bm[key]));
+    pressMark();
     const note = MARKS.nt[key], text = note ? note.t : "", have = ta.value.trim();
     if (text.trim() !== have){
       const busy = document.activeElement === ta, from = ta.selectionStart, to = ta.selectionEnd;
@@ -4567,6 +4697,17 @@ function mountNotesTab(box, t, bi, ch, v){
       paint();
       commit(0);
     }));
+    box.querySelector(".mk-colours").addEventListener("click", () => {
+      commitNote();
+      const cur = markSet(MARKS.hl[key]);
+      // Opens on the set this verse already carries, since that is the one the
+      // reader is most likely looking at when they reach for the editor.
+      editing = editing ? null : (cur ? { id: cur.id, name: cur.name, color: cur.color }
+                                      : { id: null, name: "", color: HL_PALETTE[0][1] });
+      confirmDel = false;
+      draw();
+      box.querySelector(".mk-colours").focus({ preventScroll: true });
+    });
   }
 
   function wire(){
@@ -4574,7 +4715,7 @@ function mountNotesTab(box, t, bi, ch, v){
     const bm = box.querySelector(".mk-bm");
     if (bm) bm.addEventListener("click", () => {
       if (MARKS.bm[key]) delete MARKS.bm[key]; else MARKS.bm[key] = 1;
-      bm.setAttribute("aria-pressed", String(!!MARKS.bm[key]));
+      pressMark();
       paint();
       commit(0, MARKS.bm[key] ? "Bookmarked" : "Bookmark removed");
     });
@@ -4600,18 +4741,6 @@ function mountNotesTab(box, t, bi, ch, v){
       }
       say("Your device blocked the clipboard — copy the selected text above.", true);
     });
-    const col = box.querySelector(".mk-colours");
-    if (col) col.addEventListener("click", () => {
-      commitNote();
-      const cur = markSet(MARKS.hl[key]);
-      // Opens on the set this verse already carries, since that is the one the
-      // reader is most likely looking at when they reach for the editor.
-      editing = editing ? null : (cur ? { id: cur.id, name: cur.name, color: cur.color }
-                                      : { id: null, name: "", color: HL_PALETTE[0][1] });
-      confirmDel = false;
-      draw();
-    });
-
     box.querySelectorAll(".mk-edit [data-ed]").forEach(b => b.addEventListener("click", () => {
       const s = markSet(b.dataset.ed);
       editing = s ? { id: s.id, name: s.name, color: s.color }
@@ -4677,7 +4806,7 @@ function mountNotesTab(box, t, bi, ch, v){
       // so leaving the field never leaves a note unwritten.
       ta.addEventListener("input", () => { typed = true; if (commitNote()) commit(900); });
       ta.addEventListener("compositionstart", () => { _composing = true; });
-      ta.addEventListener("compositionend", () => { _composing = false; commitNote(); commit(900); placeStudy(); });
+      ta.addEventListener("compositionend", () => { _composing = false; commitNote(); commit(900); });
       ta.addEventListener("blur", () => { if (commitNote() || !marksSaved) commit(0); });
     }
   }
@@ -4725,79 +4854,97 @@ async function renderStudyBody(box, tab, t, bi, ch, v){
     }));
 }
 
-function openStudy(t, bi, ch, v, verseEl){
+const SUBVIEWS = { compare: ["Compare ", renderCompare], words: ["Look up a word", renderLookup] };
+/* `focus`: the verse was opened by its number, which is how the keyboard and a screen reader
+   open one, so they go on in the card. */
+function openStudy(t, bi, ch, v, verseEl, focus){
   const tabs = studyTabsFor(bi);
   if (!tabs.length) return;                                  // nothing to show — leave the verse alone
   // Tapping the verse that is already open closes the panel, so the same gesture
   // both opens and dismisses it.
   if (studyAt && studyAt.bi === bi && studyAt.ch === ch && studyAt.v === v){ closeStudy(true); return; }
-  const top = verseEl.getBoundingClientRect().top;
+  const again = !!studyAt, ref = BOOKS[bi] + " " + ch + ":" + v;
   closeStudy();
   if (!tabs.some(([k]) => k === studyTab)) studyTab = tabs[0][0];
-  studyAt = { t, bi, ch, v, tab: studyTab };
+  const at = studyAt = { t, bi, ch, v, tab: studyTab, sub: null };
   verseEl.classList.add("studying");
+  verseEl.querySelector(".rvn").setAttribute("aria-expanded", "true");
 
-  const panel = document.createElement("div");
-  panel.className = "study";
+  const panel = document.createElement("section");
+  panel.className = "study" + (again ? " again" : "");
+  panel.setAttribute("role", "region");
   panel.innerHTML =
-    '<div class="study-ref"><button class="study-back">' +
-      esc(BOOKS[bi] + " " + ch + ":" + v) + ' ↑</button><span class="spacer"></span>' +
-      '<button class="study-close" aria-label="Close study panel">✕</button></div>' +
+    '<div class="study-ref"><button type="button" class="icb study-up" hidden aria-label="Back to ' + esc(ref) + '">' + ic("arrow-left") + '</button>' +
+      '<h2></h2><button type="button" class="icb study-close" aria-label="Close">' + ic("x") + '</button></div>' +
     /* Fixed ids are safe here: openStudy() calls closeStudy() before it builds,
        so exactly one study panel is ever in the document. */
-    '<div class="study-tabs" role="tablist" aria-label="Study">' +
+    '<div class="study-tabs" role="tablist" aria-label="Study"' + (tabs.length > 1 ? "" : " hidden") + '>' +
     tabs.map(([k, label]) =>
       '<button class="pill" role="tab" id="studytab-' + k + '" data-tab="' + k +
       '" aria-controls="study-body" aria-selected="' + (k === studyTab) +
       '" tabindex="' + (k === studyTab ? 0 : -1) + '">' +
       esc(label) + '</button>').join("") +
-    '</div><div class="study-body" id="study-body" role="tabpanel" tabindex="0" aria-labelledby="studytab-' +
-      studyTab + '"></div>';
-  /* Beside the chapter it is a child of .reader; under its verse, of the chapter.
-     openReader() replaces both on every chapter change, so the card cannot outlive the
-     chapter it describes. */
-  if (studyBeside.matches) $reader.appendChild(panel); else verseEl.after(panel);
+    '</div><div class="study-body" id="study-body"></div>';
+  // A child of .reader: openReader() replaces it with the chapter it describes.
+  $reader.appendChild(panel);
   $reader.classList.add("has-card");
 
-  panel.querySelector(".study-back").addEventListener("click", () => {
-    verseEl.scrollIntoView({ block: "center", behavior: "instant" });
-  });
-  /* Under the verse, the tapped line must not move: a card that was open above it has
-     just gone, so the page is scrolled by as much as the verse shifted. Then as much of
-     the new card as fits is brought into view, the verse last so that it stays there. */
-  const reveal = () => {
-    panel.scrollIntoView({ block: "nearest", behavior: "instant" });
-    verseEl.scrollIntoView({ block: "nearest", behavior: "instant" });
-  };
-  if (!studyBeside.matches){
-    window.scrollBy({ top: verseEl.getBoundingClientRect().top - top, behavior: "instant" });
-    reveal();
+  const box = panel.querySelector(".study-body"), strip = panel.querySelector(".study-tabs"), title = panel.querySelector("h2"), up = panel.querySelector(".study-up");
+  const studyBtns = Array.from(strip.querySelectorAll('button[role="tab"]'));
+  // The verse, which goes back to it in the chapter, or what is being done with it.
+  function draw(sub){
+    at.sub = sub || null;
+    const name = !sub ? ref : SUBVIEWS[sub][0] + (sub === "compare" ? ref : "");
+    panel.setAttribute("aria-label", name);
+    title.innerHTML = sub ? esc(name) : '<button type="button" class="study-back" title="Go to the verse">' + esc(ref) + '</button>';
+    if (!sub) title.firstChild.addEventListener("click", () => showVerse(verseEl));
+    up.hidden = !sub;
+    strip.hidden = !!sub || tabs.length < 2;
+    // The body is a tab stop of its own while it is a tab's panel: a tab with nothing to focus in
+    // it, the Original word table, could otherwise not be scrolled from the keyboard.
+    const tabbed = !strip.hidden;
+    for (const [k, val] of [["role", "tabpanel"], ["tabindex", "0"], ["aria-labelledby", "studytab-" + studyTab]])
+      if (tabbed) box.setAttribute(k, val); else box.removeAttribute(k);
+    box.classList.toggle("sub", !!sub);
+    box.scrollTop = 0;
+    const y = window.scrollY, done = sub ? SUBVIEWS[sub][1](box, t, bi, ch, v) : renderStudyBody(box, studyTab, t, bi, ch, v);
+    // The sheet has its height only once its text is in; a reader who has scrolled is left alone.
+    const fit = () => { if (panel.isConnected && !studyBeside.matches && Math.abs(window.scrollY - y) < 2) showVerse(verseEl); };
+    fit();
+    const now = window.scrollY;
+    done.then(() => { if (window.scrollY === now && panel.isConnected && !studyBeside.matches) showVerse(verseEl); });
   }
-
-  const box = panel.querySelector(".study-body");
-  const studyBtns = Array.from(panel.querySelectorAll('.study-tabs button[role="tab"]'));
   function pickStudyTab(b){
-    studyTab = b.dataset.tab;
-    studyAt.tab = studyTab;
+    studyTab = at.tab = b.dataset.tab;
     studyBtns.forEach(o => {
       o.setAttribute("aria-selected", String(o === b));
       o.tabIndex = o === b ? 0 : -1;            // roving tabindex, as on the main strip
     });
-    box.setAttribute("aria-labelledby", b.id);
-    renderStudyBody(box, studyTab, t, bi, ch, v);
+    draw();
   }
   studyBtns.forEach(b => b.addEventListener("click", () => pickStudyTab(b)));
   /* The arrow keys are not a nicety here — they are the ONLY way in. See
      wireRovingStrip(), which all three strips on the page now share. */
   wireRovingStrip(panel.querySelector(".study-tabs"), () => studyBtns,
-    strip => strip.findIndex(b => b.dataset.tab === studyTab),
+    list => list.findIndex(b => b.dataset.tab === studyTab),
     pickStudyTab);
+  at.up = () => {
+    const from = at.sub;
+    draw();
+    const b = box.querySelector('[data-sub="' + from + '"]');
+    if (b) b.focus({ preventScroll: true });
+  };
+  up.addEventListener("click", at.up);
   panel.querySelector(".study-close").addEventListener("click", () => closeStudy(true));
-  // The card has its height only once its text is in; a reader who has scrolled is left alone.
-  const rendered = renderStudyBody(box, studyTab, t, bi, ch, v);
-  let at = window.scrollY;
-  Promise.resolve().then(() => { at = window.scrollY; });   // openVerse() centres the verse after this call
-  if (!studyBeside.matches) rendered.then(() => { if (panel.isConnected && window.scrollY === at) reveal(); });
+  box.addEventListener("click", e => {
+    const on = sel => e.target.closest(sel);
+    const sub = on("[data-sub]"), read = on("[data-readin]"), dict = on("[data-dict]");
+    if (sub){ draw(sub.dataset.sub); up.focus({ preventScroll: true }); }
+    else if (read) readIn(read.dataset.readin);
+    else if (dict) selectSource("words", true, dict.dataset.dict);
+  });
+  draw();
+  if (focus) title.firstChild.focus({ preventScroll: true });
 }
 
 /* ── the shape of the Bible ─────────────────────────── */
@@ -9182,7 +9329,7 @@ $reader.addEventListener("click", e => {
   const mine = e.target.closest("[data-toverse]");
   if (mine){
     const p = $reader.querySelector('.rv[data-v="' + mine.dataset.toverse + '"]');
-    if (p){ p.scrollIntoView({ block: "center", behavior: "instant" }); p.click(); }
+    if (p){ p.scrollIntoView({ block: "center", behavior: "instant" }); p.querySelector(".rvn").click(); }
     return;
   }
   // The chapter/whole-book toggle re-mounts the block at the other scope. Checked
@@ -9346,14 +9493,8 @@ document.addEventListener("keydown", e => {
 
   // 5. the study card — it is a layer over the chapter, not the chapter itself, so
   //    it closes first and hands focus back to the verse it was opened from
-  const studying = document.querySelector(".reader-body .rv.studying");
   if (studyAt && document.querySelector(".study")){
-    closeStudy(true);
-    // A verse is a plain <p>; tabindex -1 lets it hold focus without joining the Tab order.
-    if (studying){
-      if (!studying.hasAttribute("tabindex")) studying.setAttribute("tabindex", "-1");
-      studying.focus({ preventScroll: true });
-    }
+    if (studyAt.sub) studyAt.up(); else closeStudy(true);
     return;
   }
 
