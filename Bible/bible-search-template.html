@@ -205,14 +205,13 @@
   .pill:hover{color:var(--ink);border-color:var(--muted)}
   .pill[aria-pressed="true"]{color:var(--ink);border-color:var(--accent);background:var(--sel)}
   .pill[aria-selected="true"]{color:var(--ink);border-color:var(--accent);background:var(--sel)}
-  /* Two lists side by side in one control, as in the reading options. */
-  .srctabs,.seg{display:inline-flex;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
-  .srctabs{margin:0 0 12px}
-  .srctabs button,.seg button{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 12px;white-space:nowrap;
+  /* One of a few, side by side in one control. */
+  .seg{display:inline-flex;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:var(--r);background:var(--panel)}
+  .show{margin:0 0 12px}
+  .seg button{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:0 12px;white-space:nowrap;
     background:none;border:0;border-left:1px solid var(--line);border-radius:0;color:var(--muted);cursor:pointer}
-  .srctabs button:first-child,.seg button:first-child{border-left:0}
-  .srctabs button:hover,.seg button:hover{color:var(--ink)}
-  .srctabs button[aria-selected="true"]{background:var(--sel);color:var(--ink);font-weight:600}
+  .seg button:first-child{border-left:0}
+  .seg button:hover{color:var(--ink)}
   .seg button[aria-pressed="true"]{background:var(--sel);color:var(--ink);font-weight:600}
   #q{flex:1;min-width:0;height:50px;font-size:17px;font-family:var(--sans);
     color:var(--ink);background:transparent;border:none;padding:0;
@@ -276,7 +275,7 @@
      drops the second and keeps a ring on every focus, which is the safe way to fail. */
   a:focus,button:focus,input:focus,summary:focus,select:focus,textarea:focus{outline:2px solid var(--focus);outline-offset:2px}
   a:focus:not(:focus-visible),button:focus:not(:focus-visible),input:focus:not(:focus-visible),summary:focus:not(:focus-visible),select:focus:not(:focus-visible){outline:none}
-  .row:focus,.doors button:focus,.srctabs button:focus,.seg button:focus,.trs button:focus{outline-offset:-2px}
+  .row:focus,.doors button:focus,.seg button:focus,.trs button:focus{outline-offset:-2px}
   [hidden]{display:none!important}
   /* Present to a screen reader, absent to everyone else. The clip rect works on the iOS 15 floor. */
   .sr-only{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
@@ -945,29 +944,23 @@
   .lk-word p{margin:0}
   .lk-word b{font:400 22px/1.3 var(--scr);margin-right:4px;unicode-bidi:isolate}
 
-  /* ── the Marks tab ───────────────────────────────────────────────────────────
-     Every mark in the vault, in canonical order. One row per verse, carrying
-     whichever of the three kinds it has — the colour as a stripe, the bookmark
-     and note as glyphs — because a verse commonly has more than one and three
-     separate lists would say so three times. */
-  .mkx-sum{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 14px}
-  .mkx-sum span{font-family:var(--sans);font-size:11.5px;font-weight:400;letter-spacing:.03em;
-    color:var(--muted);border:1px solid var(--line);border-radius:999px;padding:3px 11px}
-  .mkx-list{display:flex;flex-direction:column;gap:2px}
-  .mkx-list button{display:block;width:100%;text-align:left;font-family:inherit;cursor:pointer;
-    background:none;border:none;border-left:3px solid var(--hl,transparent);border-radius:0 8px 8px 0;
-    padding:9px 12px}
-  .mkx-list button:hover{background:var(--code-bg)}
-  .mkx-list button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-  .mkx-ref{display:block;font-family:var(--sans);font-size:12px;letter-spacing:.04em;
-    color:var(--accent);margin:0 0 3px}
-  .mkx-set{color:var(--muted-2);letter-spacing:.02em}
-  .mkx-text{display:block;font-size:14px;font-weight:400;line-height:1.6;color:var(--ink)}
-  /* The reader's own words, set apart from the verse's — italic, indented off the
-     same stripe, so a note is never mistaken for scripture. */
-  .mkx-note{display:block;font-family:var(--sans);font-size:12.5px;font-weight:400;font-style:italic;
-    line-height:1.55;color:var(--muted);margin:5px 0 0;padding-left:10px;
-    border-left:1px solid var(--line);white-space:pre-wrap}
+  /* ── My notes ── One row for each verse that is marked, whatever it is marked with. */
+  .mkx-list button{display:block;width:100%;text-align:left;font:inherit;color:var(--ink);cursor:pointer;
+    background:none;border:0;border-bottom:1px solid var(--line);border-radius:0;padding:14px 0}
+  .mkx-list button:last-child{border-bottom:0}
+  .mkx-list button:focus{outline-offset:3px}
+  .mkx-top{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+  .mkx-ref{font-size:15px;font-weight:600}
+  .mkx-list button:hover .mkx-ref{text-decoration:underline;text-underline-offset:3px}
+  .mkx-when{font-size:13px;color:var(--muted);white-space:nowrap}
+  .mkx-text{display:block;font:17px/1.6 var(--scr);margin:4px 0 0}
+  .mkx-text.hl span{background:var(--hl-tint);border-radius:3px;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+  :root[data-theme="light"] .mkx-text.hl span{background:var(--hl-tint-l)}
+  .mkx-text.hl mark{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
+  /* Someone's own words, set apart from the verse's, so a note is never mistaken for scripture. */
+  .mkx-note{display:block;font-size:15px;line-height:1.5;margin:8px 0 0;padding-left:10px;border-left:3px solid var(--acc);white-space:pre-wrap}
+  .mkx-tags{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0;font-size:13px;color:var(--muted)}
+  .mkx-tags span{display:inline-flex;align-items:center;gap:4px}
 
   /* ── the Translations tab ────────────────────────────────────────────────────
      A map of the English Bibles rather than a list of them: where each one sits
@@ -1366,7 +1359,7 @@
     body.tuck #places{transform:translateY(-56px)}
     .pg{padding:16px 18px 24px}
     .pg>h1{font-size:27px}
-    .btn,.srctabs button,.seg button,button.chip,.lnk,.pop button[role="menuitemradio"]{min-height:44px}
+    .btn,.seg button,button.chip,.lnk,.pop button[role="menuitemradio"]{min-height:44px}
     .icb,.clearq{width:44px;height:44px}
     .row{min-height:44px}
     #home{padding:14px 16px 24px}
@@ -1385,6 +1378,8 @@
     #popBooks{height:86%;max-height:86%}
     .panel>div,.study .study-body{padding-bottom:84px}
     .study{left:0}
+    .show{display:flex}
+    .show button{flex:1 1 auto;padding:0 6px}
     .study-tabs{flex-wrap:nowrap;overflow-x:auto}
     .mk-note{height:72px}
     .panel .opt.wide{display:none}
@@ -1418,10 +1413,9 @@
   @media (pointer:coarse){
     /* min-height rather than padding alone — padding tuned to one font-size
        drifts under another, and these all already center their content. */
-    .srctabs button,button.chip,button.more,.btn,.lnk,.seg button,.row,.fake,.chs button,.books [data-book],
+    button.chip,button.more,.btn,.lnk,.seg button,.row,.fake,.chs button,.books [data-book],
     .pop button[role="menuitemradio"],.reader-head .tt,.pl-offer button{min-height:44px}
     .icb{min-width:44px;min-height:44px}
-    .srctabs button{padding:8px 14px}
     /* The strips below the first: the study card's sub-tabs and the in-panel pickers. */
     .study-tabs button,.tx-pick button,
     .cm-pick button,.lk-pick button,.chmap-scope button,.mk-sw,.mk-plain{min-height:44px}
@@ -1548,9 +1542,11 @@
   <button type="button" class="lnk back" id="toolBack"><svg class="ic s" aria-hidden="true"><use href="#i-chevron-left"/></svg>Explore</button>
   <h1 id="placeTitle" tabindex="-1">Search the Bible</h1>
   <div class="searchbar">
-    <div class="srctabs" id="srctabs" role="tablist" aria-label="My notes">
-      <button role="tab" id="tab-marks" data-s="marks" aria-controls="results" aria-selected="false" tabindex="0">Highlights and notes</button>
-      <button role="tab" id="tab-bookmarks" data-s="bookmarks" aria-controls="results" aria-selected="false" tabindex="-1">Bookmarks</button>
+    <div class="seg show" id="showMarks" role="group" aria-label="Show">
+      <button type="button" data-marks="all" aria-pressed="true">All</button>
+      <button type="button" data-marks="notes" aria-pressed="false">Notes</button>
+      <button type="button" data-marks="highlights" aria-pressed="false">Highlights</button>
+      <button type="button" data-marks="bookmarks" aria-pressed="false">Bookmarks</button>
     </div>
     <div class="cmd">
       <div class="fld">
@@ -1670,15 +1666,7 @@ __TRANS_MENU__
             <tr><td><code>romans 8</code></td><td>find by where the verse is</td></tr>
             <tr><td><code>fear</code></td><td>search the verses and your own notes together</td></tr>
           </table>
-          <p>Every verse you have coloured, and every verse you have written a note on. Make them in the reader: open a chapter, tap a verse, and the study card's <strong>Notes</strong> tab colours it or keeps what you wrote about it. A highlight has a name and a colour you choose, and marks are kept <em>by verse</em> — so a verse you colour in one translation is already coloured when you read it in another. Verses you have <em>bookmarked</em> have their own tab beside this one.</p>
-        </div>
-        <div id="help-bookmarks" hidden>
-          <table>
-            <tr><td><code>(nothing)</code></td><td>leave the box empty for everything you've bookmarked</td></tr>
-            <tr><td><code>romans 8</code></td><td>find by where the verse is</td></tr>
-            <tr><td><code>fear</code></td><td>search the verses and your own notes together</td></tr>
-          </table>
-          <p>The verses you flagged to come back to. Bookmark one in the reader: open a chapter, tap a verse, and press <strong>🔖 Bookmark</strong> on the study card's <strong>Notes</strong> tab. Like highlights, bookmarks are kept <em>by verse</em> rather than by translation, so a verse bookmarked in one version is bookmarked in all of them.</p>
+          <p>Every verse you have highlighted, bookmarked or written a note on, the newest first. Make them while you read: open a chapter, tap a verse, and its card has the colours, the bookmark and a box for your note. They belong to the <em>verse</em>, not to one translation, so what you mark in one Bible is there in all of them.</p>
         </div>
         <div id="help-commentary" hidden>
           <table>
@@ -1999,7 +1987,7 @@ function takeMarks(raw, local){
 function showMarks(){
   repaintMarks();
   if (_marksBox) _marksBox();
-  if (MARKS_TAB[source] && box === "tool") run();
+  if (source === "marks" && box === "tool") run();
   homeNotes();
   sideNotes();
 }
@@ -3482,7 +3470,7 @@ function closeReader(){
       opener = Array.from(home.querySelectorAll("button")).find(b => JSON.stringify(b.dataset) === is) || home.querySelector(".hot");
     }
   }
-  else if (changed && MARKS_TAB[source] && back.box === "tool") run();     // a mark was made in the chapter
+  else if (changed && source === "marks" && back.box === "tool") run();     // a mark was made in the chapter
   // Put the results back exactly where they were. "instant" beats
   // html{scroll-behavior:smooth}: a page swap should land, not glide.
   window.scrollTo({ top: back.y, behavior: "instant" });
@@ -6304,112 +6292,72 @@ function renderOtdSearch(terms, filter){
   }).join("") + '</div></div>';
 }
 
-/* ── the Marks tabs ───────────────────────────────────────────────────────────
-   Two tabs off one store, both in canonical order, with the verse each mark was
-   made on. My Highlights carries the colours and the written notes; Bookmarks
-   carries the flags. They are separate tabs because they answer separate
-   questions — "what have I coloured or written on" and "what did I put a pin in
-   to come back to" — but a verse carrying both still gets ONE row in each, never
-   one row per kind of mark.
-
-   The verse text is read in whichever translation the chip is set to, so these
-   lists — like the marks themselves — are not tied to the version they were made
-   in. */
+/* ── My notes ── One list of every verse that is marked, the newest mark first, and a filter
+   over it. The words of a verse are read in the translation being read: a mark belongs to
+   the verse, not to one version. */
 function unmarkKey(k){
   const n = +k, v = n % 256, rest = (n - v) / 256, ch = rest % 256;
   return { bi: (rest - ch) / 256, ch, v };
 }
-const MARKS_TAB = {
-  marks: {
-    glyph: "🖍️",
-    noun: "highlighted verse",
-    // A note without a colour is still something the reader WROTE on this verse,
-    // and it has nowhere else to live — so it belongs on this list too.
-    keys: () => Object.keys(MARKS.hl).concat(Object.keys(MARKS.nt)),
-    empty: 'Nothing highlighted yet. Open a chapter, tap a verse, and the study card’s <strong>Notes</strong> tab will colour it or keep your note on it. Marks are kept by verse, so they show in every translation.',
-  },
-  bookmarks: {
-    glyph: "🔖",
-    noun: "bookmarked verse",
-    keys: () => Object.keys(MARKS.bm),
-    empty: 'Nothing bookmarked yet. Open a chapter, tap a verse, and press <strong>🔖 Bookmark</strong> on the study card’s <strong>Notes</strong> tab. Bookmarks are kept by verse, so they show in every translation.',
-  },
+let marksShow = "all";
+// [what holds the marks, when each was made, what one is called, what to say when there are none]
+const MARK_KINDS = {
+  notes:      [() => MARKS.nt, k => MARKS.nt[k].m, "note", "No notes yet. Open a chapter, tap a verse and write in its card."],
+  highlights: [() => MARKS.hl, k => MARKS.changed.hl[k], "highlight", "No highlights yet. Open a chapter, tap a verse and pick a colour."],
+  bookmarks:  [() => MARKS.bm, k => MARKS.changed.bm[k], "bookmark", "No bookmarks yet. Open a chapter, tap a verse and press Bookmark."],
 };
-async function renderMarksIndex(filter, mode){
-  const gen = ++runGen;
-  const kind = MARKS_TAB[mode] || MARKS_TAB.marks;
-  const uniq = [...new Set(kind.keys())].sort((a, b) => a - b);
-  if (!uniq.length){
-    $status.textContent = marksFrozen ? "Your marks could not be read." : "";
-    $res.innerHTML = '<div class="empty"><div class="big">' + kind.glyph + '</div>' +
-      (marksFrozen ? esc(marksFrozen) : kind.empty) + '</div>';
+const kindsShown = () => marksShow === "all" ? Object.keys(MARK_KINDS) : [marksShow];
+// Every verse with a mark of the kinds shown → when the newest of them was made. 0: marked before dates were kept.
+function markedVerses(){
+  const at = new Map();
+  for (const kind of kindsShown()){
+    const [held, when] = MARK_KINDS[kind];
+    for (const k of Object.keys(held())) at.set(k, Math.max(at.get(k) || 0, +when(k) || 0));
+  }
+  return at;
+}
+function dayOf(ms){
+  const d = new Date(ms), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(), now = new Date();
+  const ago = Math.round((day(now) - day(d)) / 864e5);
+  if (!ms || !(ago > -2)) return "";                          // another device's clock may be a little ahead, no more
+  return ago < 1 ? "Today" : ago === 1 ? "Yesterday" : d.toLocaleDateString("en-GB", d.getFullYear() === now.getFullYear() ? { day: "numeric", month: "long" } : { day: "numeric", month: "long", year: "numeric" });
+}
+async function renderMarksIndex(filter){
+  const gen = ++runGen, at = markedVerses();
+  document.querySelectorAll("#showMarks [data-marks]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.marks === marksShow)));
+  const frozen = marksFrozen ? '<p class="none" role="alert">' + esc(marksFrozen) + '</p>' : "";
+  if (!at.size){
+    $status.textContent = "";
+    $res.innerHTML = frozen || '<p class="none">' + (marksShow === "all" ? "Nothing here yet. Open a chapter and tap a verse to highlight it, bookmark it or write a note." : MARK_KINDS[marksShow][3]) + '</p>';
     return;
   }
   // Verse text comes from the translation being read.
-  const t = chosenTrans();
-  let haveText = true;
-  try { await ensureData([t]); }
-  catch (e){ haveText = false; }        // a split build outside the plugin — refs still list
+  const t = chosenTrans(), text = new Map();
+  try {
+    await ensureData([t]);
+    for (const row of D(t)){ const k = String(verseKey(row[0], row[1], row[2])); if (at.has(k)) text.set(k, row[3]); }
+  } catch (e){ /* a split build outside the plugin: the verses are still listed */ }
   if (gen !== runGen) return;
 
-  // One sweep for every wanted verse rather than one scan per row: D(t) is ~31,000
-  // rows and a well-used vault has hundreds of marks.
-  const want = new Map();
-  for (const k of uniq){ const r = unmarkKey(k); want.set(r.bi + "." + r.ch + "." + r.v, ""); }
-  if (haveText){
-    try {
-      for (const row of D(t)){
-        const kk = row[0] + "." + row[1] + "." + row[2];
-        if (want.has(kk) && !want.get(kk)) want.set(kk, row[3]);
-      }
-    } catch (e){ haveText = false; }
+  const terms = parseTerms(filter), res = terms.map(w => termRe(w, "i")), rows = [];
+  for (const [k, when] of at){
+    const r = unmarkKey(k), set = markSet(MARKS.hl[k]), note = MARKS.nt[k], ref = chName(r.bi, r.ch) + ":" + r.v;
+    const blob = [ref, BOOKS[r.bi] + " " + r.ch + ":" + r.v, set && set.name, text.get(k), note && note.t].filter(Boolean).join(" ");
+    if (res.every(re => re.test(blob))) rows.push({ k: +k, r, set, note, ref, when, text: text.get(k) || "" });
   }
-
-  const terms = parseTerms(filter);
-  const rows = [];
-  for (const k of uniq){
-    const r = unmarkKey(k);
-    const set = markSet(MARKS.hl[k]);
-    const note = MARKS.nt[k];
-    const text = want.get(r.bi + "." + r.ch + "." + r.v) || "";
-    const ref = BOOKS[r.bi] + " " + r.ch + ":" + r.v;
-    if (terms.length){
-      const blob = (ref + " " + (set ? set.name : "") + " " + text + " " + (note ? note.t : "")).toLowerCase();
-      if (!terms.every(w => termRe(w, "i").test(blob))) continue;
-    }
-    rows.push({ k, r, set, note, text, ref });
-  }
-
-  // The counts are the whole store, not this tab's slice: standing in one tab, the
-  // useful thing to know is what the other one is holding.
-  const n = { hl: Object.keys(MARKS.hl).length, bm: Object.keys(MARKS.bm).length, nt: Object.keys(MARKS.nt).length };
-  const chips = '<div class="mkx-sum">' +
-    '<span>' + n.hl + ' highlighted</span>' +
-    '<span>' + n.bm + ' bookmarked</span>' +
-    '<span>' + n.nt + ' with notes</span></div>';
-
-  const plural = c => kind.noun + (c === 1 ? '' : 's');
-  $status.innerHTML = terms.length
-    ? '<strong>' + rows.length + '</strong> ' + plural(rows.length) + ' matching “' + esc(filter) + '”'
-    : '<strong>' + uniq.length + '</strong> ' + plural(uniq.length);
-  if (!rows.length){
-    $res.innerHTML = chips + '<div class="empty"><div class="big">' + kind.glyph +
-      '</div>No ' + kind.noun + ' matches that.</div>';
-    return;
-  }
-  $res.innerHTML = chips + '<div class="mkx-list">' + rows.map(row => {
-    const glyph = MARKS.bm[row.k] ? " 🔖" : "";
-    const setName = row.set ? ' <span class="mkx-set">· ' + esc(row.set.name) + '</span>' : "";
-    const body = row.text
-      ? '<span class="mkx-text">' + (terms.length ? highlight(esc(row.text), terms) : esc(row.text)) + '</span>'
-      : '<span class="mkx-text muted">Open to read it in ' + esc(t) + '.</span>';
-    const note = row.note
-      ? '<span class="mkx-note">' + (terms.length ? highlight(esc(row.note.t), terms) : esc(row.note.t)) + '</span>'
-      : "";
-    return '<button data-open="verse" data-t="' + esc(t) + '" data-bi="' + row.r.bi +
-      '" data-ch="' + row.r.ch + '" data-v="' + row.r.v + '"' +
-      (row.set ? ' style="--hl:' + esc(row.set.color) + '"' : "") + '>' +
-      '<span class="mkx-ref">' + esc(row.ref) + glyph + setName + '</span>' + body + note + '</button>';
+  rows.sort((a, b) => b.when - a.when || a.k - b.k);
+  const noun = marksShow === "all" ? "verse" : MARK_KINDS[marksShow][2];
+  $status.innerHTML = '<strong>' + rows.length.toLocaleString("en") + '</strong> ' + noun + (rows.length === 1 ? "" : "s") + (terms.length ? ' matching “' + esc(filter) + '”' : marksShow === "all" ? " marked" : "");
+  const say = s => terms.length ? highlight(esc(s), terms) : esc(s);
+  const tag = (icon, name) => '<span>' + ic(icon, true) + esc(name) + '</span>';
+  $res.innerHTML = frozen + (rows.length ? "" : '<p class="none">None of them has those words.</p>') + '<div class="mkx-list">' + rows.map(row => {
+    const lit = MARKS.hl[row.k] !== undefined;
+    return '<button type="button" data-open="verse" data-t="' + esc(t) + '" data-bi="' + row.r.bi + '" data-ch="' + row.r.ch + '" data-v="' + row.r.v + '"' +
+        (row.set ? ' style="--hl-tint:' + tint(row.set.color, .20) + ';--hl-tint-l:' + tint(row.set.color, .34) + '"' : "") + '>' +
+      '<span class="mkx-top"><span class="mkx-ref">' + esc(row.ref) + '</span> <span class="mkx-when">' + dayOf(row.when) + '</span></span> ' +
+      (row.text ? '<span class="mkx-text' + (row.set ? " hl" : "") + '"><span>' + say(row.text) + '</span></span> ' : '<span class="mkx-text muted">Open to read it in the ' + esc(t) + '.</span> ') +
+      (row.note ? '<span class="mkx-note">' + say(row.note.t) + '</span> ' : "") +
+      '<span class="mkx-tags">' + (lit ? tag("highlighter", row.set ? row.set.name : "Highlight") + " " : "") + (row.note ? tag("notebook-pen", "Note") + " " : "") + (MARKS.bm[row.k] ? tag("bookmark", "Bookmark") : "") + '</span></button>';
   }).join("") + '</div>';
 }
 
@@ -8850,7 +8798,7 @@ async function run(typing){
   if (source === "onthisday"){ renderOnThisDay(input); return; } // ditto — empty box shows today
   /* Marks renders on an empty box too — the list IS the tab — and awaits verse
      text the way the Bible tab does, guarded by the same staleness token. */
-  if (source === "marks" || source === "bookmarks"){ await renderMarksIndex(input, source); return; }
+  if (source === "marks"){ await renderMarksIndex(input); return; }
   /* Maps renders on an empty box too, but its files are sidecars — so it awaits
      its payload the way the Bible and Words tabs do, guarded by the same staleness
      token, and says why rather than drawing an empty frame if it never arrives. */
@@ -9039,8 +8987,6 @@ document.querySelectorAll("#popTest [data-ot]").forEach(btn => btn.addEventListe
   closePops(true); run();
 }));
 
-// The two lists of My notes: the only tabs there are.
-const $tabs = Array.from(document.querySelectorAll(".srctabs [data-s]"));
 const $viewHeading = document.getElementById("viewHeading");
 /* Arrow-key navigation for a strip with a roving tabindex — the second half of a
    pattern whose first half is a trap on its own. A roving tabindex puts
@@ -9062,7 +9008,7 @@ function wireRovingStrip(el, items, indexOf, pick, axis){
     next.focus();
   });
 }
-const HELP_ID = { bible: "help-bible", articles: "help-articles", topics: "help-topics", faq: "help-faq", prayers: "help-prayers", history: "help-history", timeline: "help-timeline", churchhistory: "help-churchhistory", onthisday: "help-otd", maps: "help-maps", words: "help-words", commentary: "help-commentary", marks: "help-marks", bookmarks: "help-bookmarks", translations: "help-translations" };
+const HELP_ID = { bible: "help-bible", articles: "help-articles", topics: "help-topics", faq: "help-faq", prayers: "help-prayers", history: "help-history", timeline: "help-timeline", churchhistory: "help-churchhistory", onthisday: "help-otd", maps: "help-maps", words: "help-words", commentary: "help-commentary", marks: "help-marks", translations: "help-translations" };
 const PLACEHOLDER = {
   bible:     "John 3:16-18 · Psalm 23 · born again · shepherd…",
   articles:  "baptism · prayer · discipleship · \"spiritual gifts\"…",
@@ -9079,8 +9025,7 @@ const PLACEHOLDER = {
   // phrase would search its words separately — advertising it would promise
   // precision this tab cannot keep.
   commentary: "propitiation · leaven · Melchizedek · covenant blood…",
-  marks:      "Filter your highlights… Promises · Romans 8 · fear…",
-  bookmarks:  "Filter your bookmarks… Romans 8 · mercy · fear…",
+  marks:      "A word, a book or a colour’s name",
   translations: "Filter the table… NASB · King James · word for word · 1611…"
 };
 /* ── the five places ─────────────────────────────────────────────
@@ -9090,8 +9035,7 @@ const PLACEHOLDER = {
    go() is what the menu does, selectSource() opens one list, openVerse() the reader. */
 const SOURCES = {
   bible:     { place: "search", name: "Search the Bible" },
-  marks:     { place: "notes", name: "My notes", tab: "Highlights and notes" },
-  bookmarks: { place: "notes", name: "My notes", tab: "Bookmarks" },
+  marks:     { place: "notes", name: "My notes" },
   maps:      { place: "map", name: "Map" },
   words:         { name: "Dictionary", icon: "book-a", say: () => { const m = lexMeta(); return m ? m.n.toLocaleString("en") + " Hebrew and Greek words" : "Hebrew and Greek words"; } },
   prayers:       { name: "Prayers", icon: "hand-heart", say: () => { const n = notes("prayers").length; return n + " prayer" + (n === 1 ? "" : "s"); } },
@@ -9146,7 +9090,7 @@ function go(p){
   // A passage was opened over this very place: closing it is the way back.
   if (!$reader.hidden && under && under.place === p && p !== "explore") return closeReader();
   if (p === "map") return selectSource("maps", true);
-  if (p === "notes") return selectSource("marks");
+  if (p === "notes"){ marksShow = "all"; return selectSource("marks"); }
   if (p === "search") return selectSource("bible", true);
   showPlace(p);
 }
@@ -9406,7 +9350,7 @@ $res.addEventListener("click", e => {
   else if (e.target.closest("[data-alltitles]")) renderTitles(source, true);
   else if (e.target.closest("[data-pickbook]")) go("read");
   else if (e.target.closest("[data-allbooks]")) document.querySelector('#popTest [data-ot="all"]').click();
-  else if (e.target.closest("[data-ownall]")) selectSource("marks", true, $q.value);
+  else if (e.target.closest("[data-ownall]")){ marksShow = "notes"; selectSource("marks", true, $q.value); }
   else if (e.target.closest("[data-searchin]")){ document.querySelector('#popTrans [data-t="' + e.target.closest("[data-searchin]").dataset.searchin + '"]').click(); $q.focus({ preventScroll: true }); }
 });
 
@@ -9430,17 +9374,12 @@ function selectSource(s, focusInput, words){
   showBox("tool");
   markPlace(p);
   const bible = s === "bible";
-  $tabs.forEach(b => {
-    const on = b.dataset.s === s;
-    b.setAttribute("aria-selected", on ? "true" : "false");
-    b.tabIndex = on ? 0 : -1;   // roving tabindex
-  });
   document.getElementById("tool").dataset.source = s;
-  document.getElementById("srctabs").hidden = p !== "notes";
+  document.getElementById("showMarks").hidden = p !== "notes";
   document.getElementById("toolBack").hidden = p !== "explore";
   const title = document.getElementById("placeTitle");
   title.textContent = SOURCES[s].name;
-  $viewHeading.textContent = SOURCES[s].tab || SOURCES[s].name;
+  $viewHeading.textContent = SOURCES[s].name;
   document.getElementById("chipTrans").hidden = !bible || TRANS.length < 2;
   document.getElementById("chipTest").hidden = !bible;
   // one help panel per list — show the matching one, hide the rest
@@ -9451,11 +9390,10 @@ function selectSource(s, focusInput, words){
   if (focusInput && s !== "maps") (bible ? $q : title).focus({ preventScroll: true });
   return run();
 }
-$tabs.forEach(btn => btn.addEventListener("click", () => selectSource(btn.dataset.s)));
-// ← / → move between the tabs while they have the focus, per the WAI-ARIA tabs pattern.
-wireRovingStrip(document.querySelector(".srctabs"), () => $tabs,
-  strip => strip.findIndex(b => b.dataset.s === source),
-  next => selectSource(next.dataset.s));
+document.getElementById("showMarks").addEventListener("click", e => {
+  const b = e.target.closest("[data-marks]");
+  if (b){ marksShow = b.dataset.marks; run(); }
+});
 
 // result clicks → open the in-page reader (links keep their href for right-click / fallback)
 function openFrom(el){
