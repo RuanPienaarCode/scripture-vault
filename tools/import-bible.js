@@ -74,15 +74,17 @@ const get = (url) =>
 
 /* A verse's content is a mix of plain strings, poetry parts ({text, poem}),
    in-verse line breaks and footnote markers ({noteId}). The vault format is one
-   line per verse, so flatten it all to a single spaced string and drop the notes. */
+   line per verse, so flatten it all to a single spaced string and drop the notes.
+   Same logic as the plugin's apiVerseText. */
 function verseText(content) {
-  const out = [];
+  let out = "";
   for (const part of content || []) {
-    if (typeof part === "string") out.push(part);
-    else if (part && typeof part.text === "string") out.push(part.text);
-    // {noteId} → footnote marker, {lineBreak} → poetry break: both become whitespace
+    const text = typeof part === "string" ? part : part && part.text;
+    // The source drops the space at a break. A part that opens with a closing mark
+    // (a quote after a footnote) had none.
+    if (typeof text === "string") out += (/^[”’)\]},.;:!?…]/.test(text) ? "" : " ") + text;
   }
-  return out.join(" ").replace(/\s+/g, " ").trim();
+  return out.replace(/\s+/g, " ").trim();
 }
 
 // USFM ids in ORDER order — matched on id, never display name: our canonical
