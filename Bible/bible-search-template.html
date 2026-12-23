@@ -1539,7 +1539,7 @@
 
   <!-- Every list and search shares this page; selectSource() names it. -->
   <div id="tool" class="pg" hidden>
-  <button type="button" class="lnk back" id="toolBack"><svg class="ic s" aria-hidden="true"><use href="#i-chevron-left"/></svg>Explore</button>
+  <button type="button" class="lnk back" id="toolBack"><svg class="ic s" aria-hidden="true"><use href="#i-chevron-left"/></svg><span>Explore</span></button>
   <h1 id="placeTitle" tabindex="-1">Search the Bible</h1>
   <div class="searchbar">
     <div class="seg show" id="showMarks" role="group" aria-label="Show">
@@ -2488,8 +2488,9 @@ function renderRef(ref){
 }
 // Enter opens what a typed reference points at; the search stays as it was behind it.
 async function openRef(ref){
-  const t = scope === "ALL" ? readTrans : scope;
+  const t = scope === "ALL" ? readTrans : scope, asked = $q.value;
   await run();
+  if (source !== "bible" || box !== "tool" || !$reader.hidden || $q.value !== asked || !_dcache[t]) return;   // they have gone on, or the Bible could not be read
   if (!D(t).some(r => r[0] === ref.bi && r[1] === ref.ch && (ref.v1 == null || r[2] === ref.v1))) return;
   $q.blur();                                   // a phone puts its keyboard away
   return openVerse(t, ref.bi, ref.ch, ref.v1);
@@ -2612,7 +2613,7 @@ function ownNotes(terms){
   return '<section class="own"><h2>Your notes</h2>' + l.slice(0, OWN).map(k => {
     const r = unmarkKey(+k);
     return '<button type="button" class="row"' + vAttrs(chosenTrans(), [r.bi, r.ch, r.v]) + '><b>' + esc(chName(r.bi, r.ch)) + ":" + r.v + '</b><span>' + highlight(esc(MARKS.nt[k].t), terms) + '</span></button>';
-  }).join("") + (l.length > OWN ? '<button type="button" class="lnk" data-ownall>See all ' + l.length + ' in My notes</button>' : "") + '</section>';
+  }).join("") + (l.length > OWN ? '<button type="button" class="lnk" data-ownall>See all in My notes</button>' : "") + '</section>';
 }
 // → false when no verse has all the words, and closest() may look for near ones.
 function renderSearch(input){
@@ -3925,7 +3926,7 @@ async function openVerse(t, bi, ch, v, dir, keep){
   if (snap) pageTurn(snap, dir);
 }
 const keepRecent = (b, c) => keep("bs-recent", JSON.stringify([{ b, c }].concat(recentChapters().filter(r => r.b !== b || r.c !== c)).slice(0, 6)));
-const readAt = (pos, t, boot) => openVerse(t || readTrans, pos.b, pos.c, null, 0, { v: pos.v, boot });
+const readAt = (pos, t, boot) => openVerse(t || readTrans, pos.b, pos.c, null, 0, { v: pos.v, boot, study: pos.study });
 /* The other translation, at the same verse and the same height on the screen. */
 function readIn(t){
   setReadTrans(t);
@@ -4158,7 +4159,9 @@ function closeStudy(toVerse){
    again: a phone cannot hold them all. The chapter's verses are kept, so the next verse of
    it costs nothing. */
 const cmpGot = {};         // translation → { at: "book.chapter", v: { verse: words } }
-async function verseIn(t, bi, ch, v){
+let cmpTurn = Promise.resolve();   // one at a time, or the first would let go of a Bible the next still reads
+const verseIn = (...a) => cmpTurn = cmpTurn.catch(() => {}).then(() => readVerseIn(...a));
+async function readVerseIn(t, bi, ch, v){
   const at = bi + "." + ch;
   if (!cmpGot[t] || cmpGot[t].at !== at){
     await ensureData([t]);
@@ -5038,6 +5041,8 @@ function openStudy(t, bi, ch, v, verseEl, focus){
     if (!sub) title.firstChild.addEventListener("click", () => showVerse(verseEl));
     up.hidden = !sub;
     strip.hidden = !!sub || tabs.length < 2;
+    const lit = studyBtns.find(b => b.dataset.tab === studyTab);        // on a phone the tabs are one line that scrolls
+    if (lit) strip.scrollLeft = lit.offsetLeft - strip.offsetLeft - (strip.clientWidth - lit.offsetWidth) / 2;
     // The body is a tab stop of its own while it is a tab's panel: a tab with nothing to focus in
     // it, the Original word table, could otherwise not be scrolled from the keyboard.
     const tabbed = !strip.hidden;
@@ -5045,12 +5050,15 @@ function openStudy(t, bi, ch, v, verseEl, focus){
       if (tabbed) box.setAttribute(k, val); else box.removeAttribute(k);
     box.classList.toggle("sub", !!sub);
     box.scrollTop = 0;
-    const y = window.scrollY, done = sub ? SUBVIEWS[sub][1](box, t, bi, ch, v) : renderStudyBody(box, studyTab, t, bi, ch, v);
-    // The sheet has its height only once its text is in; a reader who has scrolled is left alone.
-    const fit = () => { if (panel.isConnected && !studyBeside.matches && Math.abs(window.scrollY - y) < 2) showVerse(verseEl); };
-    fit();
-    const now = window.scrollY;
-    done.then(() => { if (window.scrollY === now && panel.isConnected && !studyBeside.matches) showVerse(verseEl); });
+    const done = sub ? SUBVIEWS[sub][1](box, t, bi, ch, v) : renderStudyBody(box, studyTab, t, bi, ch, v);
+    if (!studyBeside.matches) showVerse(verseEl);
+    // The sheet has its height only once its text is in; a reader who has scrolled since is left
+    // alone. "Since" is after this turn: whoever opened the verse may still be scrolling to it.
+    // Told by the verse, not the page: the row of places folding away moves the page under it.
+    const top = () => verseEl.getBoundingClientRect().top;
+    let y;
+    Promise.resolve().then(() => { y = top(); });
+    done.then(() => { if (Math.abs(top() - y) < 2 && panel.isConnected && !studyBeside.matches) showVerse(verseEl); });
   }
   function pickStudyTab(b){
     studyTab = at.tab = b.dataset.tab;
@@ -5079,7 +5087,13 @@ function openStudy(t, bi, ch, v, verseEl, focus){
     const sub = on("[data-sub]"), read = on("[data-readin]"), dict = on("[data-dict]");
     if (sub){ draw(sub.dataset.sub); up.focus({ preventScroll: true }); }
     else if (read) readIn(read.dataset.readin);
-    else if (dict) selectSource("words", true, dict.dataset.dict);
+    else if (dict){
+      const from = mapFrom();
+      Object.assign(from.pos, { v, study: true });
+      selectSource("words", true, dict.dataset.dict);
+      wordsFrom = from;
+      document.querySelector("#toolBack span").textContent = chName(bi, ch);
+    }
   });
   draw();
   if (focus) title.firstChild.focus({ preventScroll: true });
@@ -9215,7 +9229,9 @@ document.getElementById("explore").addEventListener("click", e => {
   const b = e.target.closest("[data-exp]");
   if (b) selectSource(b.dataset.exp, true);
 });
+let wordsFrom = null;        // the verse the dictionary was opened from: the way back goes there, not to Explore
 document.getElementById("toolBack").addEventListener("click", () => {
+  if (wordsFrom){ mapBack = wordsFrom; return leaveMap(); }
   const s = source;
   go("explore");
   const b = document.querySelector('#explore [data-exp="' + s + '"]');
@@ -9386,6 +9402,8 @@ function selectSource(s, focusInput, words){
   document.getElementById("tool").dataset.source = s;
   document.getElementById("showMarks").hidden = p !== "notes";
   document.getElementById("toolBack").hidden = p !== "explore";
+  document.querySelector("#toolBack span").textContent = "Explore";
+  wordsFrom = null;
   const title = document.getElementById("placeTitle");
   title.textContent = SOURCES[s].name;
   $viewHeading.textContent = SOURCES[s].name;
