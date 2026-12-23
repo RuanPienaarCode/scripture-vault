@@ -288,11 +288,19 @@
   #status{color:var(--muted);font-size:13.5px;font-weight:400;margin:18px 0 4px;min-height:1.4em;
     padding-bottom:14px;border-bottom:1px solid var(--line)}
   #status strong{color:var(--accent);font-weight:600}
+  #status b{display:block;color:var(--ink);font-size:15px;font-weight:600}
+  /* Not what was asked for, only near it: the bar at the side says so before the words do. */
+  #status.close{border-bottom:0;padding:2px 0 2px 14px;border-left:3px solid var(--acc)}
+  #status.close b{font-size:18px}
+  .own{margin:0 0 10px;padding:0 0 10px;border-bottom:1px solid var(--line)}
+  .own h2{font-size:15px;font-weight:600;margin:6px 0 0}
+  .own .row span{white-space:normal}
+  .nohits{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0}
+  .nohits p{flex:1 0 100%;margin:0;color:var(--muted)}
   .card{background:none;border:none;border-bottom:1px solid var(--line);border-radius:0;padding:22px 0;margin:0}
-  .card h3{font-size:16px;font-weight:400;letter-spacing:.04em;margin:0 0 14px;
+  .card h3{font-size:17px;font-weight:600;margin:0 0 10px;
     display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;border:none;padding:0}
-  .card h3 a.openlink{font-size:12.5px;font-weight:400;text-decoration:none;color:var(--accent-2)}
-  .card h3 a.openlink:hover{text-decoration:underline}
+  .card h3 a.openlink{font-size:14px;font-weight:400;text-decoration:underline;text-underline-offset:3px;color:var(--accent)}
   .tbadge{font-size:10px;font-weight:600;letter-spacing:.14em;color:var(--accent);background:transparent;
     border:1px solid var(--accent-line);border-radius:4px;padding:2px 8px;text-transform:uppercase}
   /* reference-view verses are clickable → open the reader (the reader itself uses .rv, not .verse) */
@@ -324,6 +332,10 @@
   .hit .ref a{font-weight:600;color:var(--accent-2);text-decoration:none}
   .hit .ref a:hover{text-decoration:underline}
   .hit p{margin:3px 0;color:var(--ink);font-weight:400;line-height:1.8}
+  .hit-verse .ref{font-size:15px;letter-spacing:0}
+  .hit-verse .ref a{color:var(--ink)}
+  .hit-verse p,.card .verse{font:17px/1.6 var(--scr);letter-spacing:0}
+  .hit-verse small{display:block;color:var(--muted);font-size:13px}
   /* article hits */
   .hit.article .ref a{font-size:17px;letter-spacing:.01em}
   .sbadge{font-size:9.5px;font-weight:600;letter-spacing:.14em;text-transform:uppercase;
@@ -2469,23 +2481,34 @@ function renderRef(ref){
       (ref.v1 == null || (r[2] >= ref.v1 && r[2] <= ref.v2)));
     const label = ref.book + " " + ref.ch + (ref.v1 != null ? ":" + ref.v1 + (ref.v2 > ref.v1 ? "–" + ref.v2 : "") : "");
     if (!rows.length){
-      html += '<div class="card"><h3><span class="tbadge ' + t + '">' + t + '</span> ' + esc(label) +
+      html += '<div class="card"><h3>' + badge(t) + esc(label) +
         ' <span class="muted" style="font-size:13px;color:var(--muted-2)">not in this translation</span></h3></div>';
       continue;
     }
     found += rows.length;
-    html += '<div class="card"><h3><span class="tbadge ' + t + '">' + t + '</span> ' + esc(label) +
+    html += '<div class="card"><h3>' + badge(t) + esc(label) +
       ' <a class="openlink" href="' + obsUrl(t, ref.book, ref.ch, ref.v1) + '"' +
       ' data-open="verse" data-t="' + t + '" data-bi="' + ref.bi + '" data-ch="' + ref.ch +
-      '" data-v="' + (ref.v1 != null ? ref.v1 : "") + '">Read ↗</a>' +
-      ' <a class="openlink" href="' + obsUrl(t, ref.book, ref.ch, ref.v1) + '">Open in Obsidian ↗</a></h3>' +
+      '" data-v="' + (ref.v1 != null ? ref.v1 : "") + '">Read ' + esc(chName(ref.bi, ref.ch)) + '</a>' +
+      ' <a class="openlink" href="' + obsUrl(t, ref.book, ref.ch, ref.v1) + '">Open in Obsidian</a></h3>' +
       rows.map(r => verseLine(t, ref.book, ref.ch, r)).join("") + '</div>';
   }
   $status.innerHTML = found
-    ? '<strong>' + ref.book + " " + ref.ch + '</strong> — ' + found + ' verse' + (found === 1 ? '' : 's') + ' shown'
-    : 'Reference not found — check the chapter number.';
-  $res.innerHTML = html;
+    ? '<b>Passage</b>' + (onPhone() ? "" : ' Press Enter to read it in its chapter.')
+    : 'There is no ' + esc(ref.book + " " + ref.ch + (ref.v1 != null ? ":" + ref.v1 : "")) + ' in ' + where() + '. Check the numbers.';
+  $res.innerHTML = found ? html : "";
 }
+// Enter opens what a typed reference points at; the search stays as it was behind it.
+async function openRef(ref){
+  const t = scope === "ALL" ? readTrans : scope;
+  await run();
+  if (!D(t).some(r => r[0] === ref.bi && r[1] === ref.ch && (ref.v1 == null || r[2] === ref.v1))) return;
+  $q.blur();                                   // a phone puts its keyboard away
+  return openVerse(t, ref.bi, ref.ch, ref.v1);
+}
+// Which Bible a result is from is said only where there is more than one.
+const badge = t => scope === "ALL" ? '<span class="tbadge ' + t + '">' + t + '</span> ' : "";
+const where = () => (scope === "ALL" ? "any of your Bibles" : "the " + scope) + (testament === "ot" ? ", Old Testament" : testament === "nt" ? ", New Testament" : "");
 
 /* ── keyword search ──────────────────────────────────────────── */
 /* A phone types curly quotes, a keyboard straight ones, and the texts hold either. The
@@ -2544,10 +2567,8 @@ function proximity(text, terms){
 }
 
 const PAGE = 150;
-function renderSearch(input){
-  const terms = parseTerms(input);
-  if (!terms.length){ $status.textContent = ""; $res.innerHTML = ""; return; }
-  lastTerms = terms;
+// The verses that have every one of the terms, the tightest first.
+function exactVerses(terms){
   let hits = [];
   const res = terms.map(w => termRe(w));
   for (const t of chosen()){
@@ -2564,28 +2585,10 @@ function renderSearch(input){
     // best proximity first; ties keep canonical Bible order (original push order)
     hits = hits.map((h, k) => [h, k]).sort((a, b) => a[0][2] - b[0][2] || a[1] - b[1]).map(p => p[0]);
   }
-  // if the whole query is a book name, offer to open the book (verse text never contains book names)
-  const bIdx = bareBook(input);
-  let bookCard = "";
-  if (bIdx != null){
-    const at = scope === "ALL" ? TRANS[0] : scope;
-    bookCard = '<a class="bookcard" href="' + obsUrl(at, BOOKS[bIdx], 1, null) + '"' +
-      ' data-open="verse" data-t="' + at + '" data-bi="' + bIdx + '" data-ch="1" data-v="">' +
-      '📖 Open <strong>' + esc(BOOKS[bIdx]) + '</strong> · ' + STRUCT[bIdx].maxCh + ' chapters →</a>';
-  }
-  const label = terms.map(w => '“' + esc(w) + '”').join(" + ");
-  const tName = testament === "ot" ? " · Old Testament" : testament === "nt" ? " · New Testament" : "";
-  $status.innerHTML = hits.length
-    ? '<strong>' + hits.length.toLocaleString() + '</strong> verse' + (hits.length === 1 ? '' : 's') + ' matching ' + label +
-      (scope === "ALL" ? ' across all ' + TRANS.length + ' translations' : ' in ' + scope) + tName
-    : (bIdx != null
-        ? 'No verses contain the word ' + label + ' — open the book below to read it.'
-        : 'No verses matching ' + label + (scope === "ALL" ? '' : ' in ' + scope) + tName + ' — try another word or widen the filters.');
-  $res.innerHTML = bookCard;
-  if (!hits.length){
-    if (bIdx == null) $res.innerHTML = '<div class="empty"><div class="big">🕊️</div>Nothing found. Try a shorter word, or switch translation.</div>';
-    return;
-  }
+  return hits;
+}
+// Draws hits a page at a time under what $res holds. `mark(text)` marks the words; `extra(hit)` adds a line.
+function drawHits(hits, mark, extra){
   let shown = 0;
   const showMore = () => {
     const frag = [];
@@ -2596,9 +2599,9 @@ function renderSearch(input){
       const book = BOOKS[r[0]];
       // data-open on the whole card, so clicking the verse text (not just the
       // reference link) opens the reader scrolled to and highlighting this verse.
-      frag.push('<div class="hit hit-verse"' + vAttrs(t, r) + '><h3 class="ref"><span class="tbadge ' + t + '">' + t + '</span> ' +
+      frag.push('<div class="hit hit-verse"' + vAttrs(t, r) + '><h3 class="ref">' + badge(t) +
         '<a href="' + obsUrl(t, book, r[1], r[2]) + '"' + vAttrs(t, r) + ' title="Open chapter">' +
-        book + " " + r[1] + ":" + r[2] + ' ↗</a></h3><p>' + highlight(esc(r[3]), terms) + '</p></div>');
+        esc(chName(r[0], r[1])) + ":" + r[2] + '</a></h3><p>' + mark(esc(r[3])) + '</p>' + (extra ? extra(hits[shown]) : "") + '</div>');
     }
     const wrap = document.getElementById("morewrap");
     if (wrap) wrap.remove();
@@ -2611,6 +2614,153 @@ function renderSearch(input){
     }
   };
   showMore();
+}
+// What someone wrote themselves is found from here too: the newest few, above the verses.
+const OWN = 3;
+function ownNotes(terms){
+  const res = terms.map(w => termRe(w, "i"));
+  const l = Object.keys(MARKS.nt).filter(k => res.every(re => re.test(MARKS.nt[k].t))).sort((a, b) => (MARKS.nt[b].m || 0) - (MARKS.nt[a].m || 0));
+  if (!l.length) return "";
+  return '<section class="own"><h2>Your notes</h2>' + l.slice(0, OWN).map(k => {
+    const r = unmarkKey(+k);
+    return '<button type="button" class="row"' + vAttrs(chosenTrans(), [r.bi, r.ch, r.v]) + '><b>' + esc(chName(r.bi, r.ch)) + ":" + r.v + '</b><span>' + highlight(esc(MARKS.nt[k].t), terms) + '</span></button>';
+  }).join("") + (l.length > OWN ? '<button type="button" class="lnk" data-ownall>See all ' + l.length + ' in My notes</button>' : "") + '</section>';
+}
+// → false when no verse has all the words, and closest() may look for near ones.
+function renderSearch(input){
+  const terms = parseTerms(input);
+  if (!terms.length){ $status.textContent = ""; $res.innerHTML = ""; return true; }
+  lastTerms = terms;
+  const hits = exactVerses(terms);
+  // if the whole query is a book name, offer to open the book (verse text never contains book names)
+  const bIdx = bareBook(input);
+  let bookCard = "";
+  if (bIdx != null){
+    const at = scope === "ALL" ? TRANS[0] : scope;
+    bookCard = '<a class="bookcard" href="' + obsUrl(at, BOOKS[bIdx], 1, null) + '"' +
+      ' data-open="verse" data-t="' + at + '" data-bi="' + bIdx + '" data-ch="1" data-v="">' +
+      ic("book-open") + ' Open <strong>' + esc(BOOKS[bIdx]) + '</strong> · ' + STRUCT[bIdx].maxCh + ' chapters</a>';
+  }
+  const what = terms.length > 1 ? "all these words" : /\s/.test(terms[0]) ? "“" + esc(terms[0]) + "”" : "this word";
+  $status.innerHTML = hits.length
+    ? '<strong>' + hits.length.toLocaleString() + '</strong> verse' + (hits.length === 1 ? ' has ' : 's have ') + what + " in " +
+      (scope === "ALL" ? "your " + TRANS.length + " Bibles" + where().replace(/^[^,]*/, "") : where())
+    : bIdx != null
+        ? 'No verse has “' + esc(input) + '”. Open the book below to read it.'
+        : 'No verse has ' + (terms.length > 1 ? 'all of those words' : '“' + esc(terms[0]) + '”') + ' in ' + where() + '.';
+  $res.innerHTML = bookCard + ownNotes(terms);
+  if (hits.length) drawHits(hits, text => highlight(text, terms));
+  return hits.length > 0 || bIdx != null;
+}
+
+/* ── close matches ── Only when no verse has all the words. A verse remembered is seldom
+   remembered to the letter, so each word also stands for its other forms ("strengthens",
+   "strengtheneth"), and a word no verse has is taken for the likeliest one spelt almost the
+   same. A verse scores by the share of the words it has, a rare word counting for more than a
+   common one, and by how many of them stand next to each other as they were typed. */
+const CLOSE = { share: 0.42, words: 0.45, most: 10 };
+const typedWords = input => (foldQuotes(input).toLowerCase().match(/[a-z0-9\u00c0-\u024f']+/g) || []).map(w => w.replace(/^'+|'+$/g, "")).filter(Boolean);
+function formsOf(w){
+  const end = w.length > 3 && /(?:eth|est|ing|ed|es|ly|e|([^s])s)$/.exec(w), base = end ? w.slice(0, end.index) + (end[1] || "") : w;
+  if (w.length < 4 || base.length < 3) return "\\b" + escRe(w) + "\\b";
+  return "\\b(?:" + escRe(w) + "|" + (/[yi]$/.test(base) ? escRe(base.slice(0, -1)) + "[yi]" : escRe(base)) + "(?:e|ed|es|s|eth|est|ing|ly|d)?)\\b";
+}
+// How many letters to add, drop, change or swap; more than `most` is said as 9.
+function misspelt(a, b, most){
+  if (Math.abs(a.length - b.length) > most) return 9;
+  let two = null, one = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++){
+    const row = [i];
+    for (let j = 1; j <= b.length; j++){
+      row[j] = Math.min(one[j] + 1, row[j - 1] + 1, one[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (two && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) row[j] = Math.min(row[j], two[j - 2] + 1);
+    }
+    two = one; one = row;
+  }
+  return one[b.length];
+}
+// The word spelt almost like this one, the commonest of equals. Only words with the same first
+// letter and about as long are looked at: that letter is hardly ever the wrong one.
+function likelyWord(w){
+  if (w.length < 4) return null;
+  const most = w.length > 5 ? 2 : 1, letter = "[a-z\u00c0-\u024f'\u2019]", seen = new Map();
+  const re = new RegExp("\\b" + escRe(w.charAt(0)) + letter + "{" + (w.length - most - 1) + "," + (w.length + most - 1) + "}(?!" + letter + ")", "g");
+  for (const t of chosen()) for (const text of lc(t)) for (const x of text.match(re) || []) seen.set(x, (seen.get(x) || 0) + 1);
+  let best = null, off = most + 1, often = 0;
+  for (const [x, n] of seen){
+    const d = misspelt(w, foldQuotes(x), most);
+    if (d < off || (d === off && d <= most && n > often)){ best = foldQuotes(x); off = d; often = n; }
+  }
+  return best;
+}
+/* → { said, fixed, exact, near, forms }: `fixed` pairs each corrected word with what was typed;
+   `exact` are the verses with all the words once corrected; else `near` are the closest,
+   as [translation, row, how many of the typed words]. */
+function closeVerses(input){
+  const typed = typedWords(input), uniq = typed.filter((w, i) => typed.indexOf(w) === i), fixed = {}, ts = chosen();
+  const total = ts.reduce((n, t) => n + D(t).length, 0);
+  const look = src => { const re = new RegExp(src); let n = 0; const at = ts.map(t => { const low = lc(t), on = new Uint8Array(low.length); for (let i = 0; i < low.length; i++) if (re.test(low[i])){ on[i] = 1; n++; } return on; }); return { src, at, n }; };
+  const got = uniq.map(w => {
+    let f = look(formsOf(w));
+    if (!f.n && w.length > 2) f = look("\\b" + escRe(w));             // the start of a word, as the exact search has it
+    const x = f.n ? null : likelyWord(w);
+    if (x){ fixed[w] = x; f = look(formsOf(x)); }
+    f.sure = f.n > 0 && !x; f.word = w; f.times = typed.filter(y => y === w).length;
+    f.w = Math.log(1 + total / (f.n || 1));
+    return f;
+  });
+  const out = { typed, fixed, exact: [], near: [] };
+  out.said = typed.map(w => fixed[w] || w).join(" ");
+  if (Object.keys(fixed).length && (out.exact = exactVerses(parseTerms(out.said))).length) return out;
+  // A word that is nowhere, or only guessed at, weighs no more than the ones that were right.
+  const known = got.filter(f => f.n), sure = got.filter(f => f.sure), mean = sure.reduce((n, f) => n + f.w, 0) / (sure.length || 1);
+  if (sure.length) for (const f of got) if (!f.sure) f.w = Math.min(f.w, mean);
+  const all = got.reduce((n, f) => n + f.w, 0), least = Math.max(Math.min(2, uniq.length), Math.ceil(sure.length * CLOSE.words));
+  let list = [];
+  ts.forEach((t, k) => {
+    const rows = D(t);
+    for (let i = 0; i < rows.length; i++){
+      let s = 0, n = 0, m = 0;
+      for (const f of known) if (f.at[k][i]){ s += f.w; n++; m += f.times; }
+      if (n >= least && s >= CLOSE.share * all && inTestament(rows[i][0])) list.push({ t, i, m, s: s / all });
+    }
+  });
+  list = list.sort((a, b) => b.s - a.s).slice(0, 300);
+  const bySrc = {}, seq = typed.map(w => { const f = got[uniq.indexOf(w)]; return f.n ? bySrc[f.src] = bySrc[f.src] || new RegExp("^" + f.src) : null; });
+  for (const c of list){
+    const w = foldQuotes(lc(c.t)[c.i]).match(/[a-z0-9\u00c0-\u024f']+/g) || [];
+    let pairs = 0;
+    for (let j = 1; j < seq.length; j++) if (seq[j] && seq[j - 1] && w.some((x, i) => i && seq[j].test(x) && seq[j - 1].test(w[i - 1]))) pairs++;
+    c.s += 0.5 * pairs / Math.max(1, seq.length - 1);
+  }
+  list.sort((a, b) => b.s - a.s || a.i - b.i);
+  out.near = list.filter(c => c.s >= list[0].s * 0.55).slice(0, CLOSE.most).map(c => [c.t, c.i, c.m]);
+  // A guess that led to none of them is not worth a word.
+  const used = known.filter(f => f.sure || out.near.some(([t, i]) => f.at[ts.indexOf(t)][i]));
+  for (const f of known) if (used.indexOf(f) < 0) delete fixed[f.word];
+  out.forms = used.map(f => f.src);
+  return out;
+}
+function renderClose(input){
+  const c = closeVerses(input), wrong = Object.keys(c.fixed);
+  const say = (head, text) => { $status.classList.add("close"); $status.innerHTML = '<b>' + head + '</b> ' + text; };
+  const none = "No verse has " + wrong.map(w => "“" + esc(w) + "”").join(" or ") + ".";
+  if (c.exact.length){
+    lastTerms = parseTerms(c.said);
+    say('Showing verses with “' + esc(c.said) + '”', none);
+    drawHits(c.exact, text => highlight(text, lastTerms));
+  } else if (c.near.length){
+    lastTerms = c.typed.map(w => c.fixed[w] || w).filter(w => w.length > 3);
+    say("These verses come close", "No verse has all of those words. " + (wrong.length ? wrong.map(w => "“" + esc(w) + "” was read as “" + esc(c.fixed[w]) + "”. ").join("") : "") + "The words that match are marked.");
+    const re = new RegExp("(?:" + c.forms.join("|") + ")", "gi");
+    drawHits(c.near, text => text.replace(re, "<mark>$&</mark>"), h => '<small>' + h[2] + ' of ' + c.typed.length + ' words match</small>');
+  } else {
+    $status.innerHTML = '<b>Nothing close to “' + esc(input) + '” in ' + where() + '</b>';
+    $res.insertAdjacentHTML("beforeend", '<div class="nohits"><p>Try fewer words, or one unusual word from the verse.</p>' +
+      '<button type="button" class="btn" data-pickbook>Choose a book instead</button>' +
+      (testament === "all" ? "" : '<button type="button" class="btn" data-allbooks>Search all 66 books</button>') +
+      (scope === "ALL" ? [] : TRANS.filter(t => t !== scope)).map(t => '<button type="button" class="btn" data-searchin="' + esc(t) + '">Search the ' + esc(t) + '</button>').join("") + '</div>');
+  }
 }
 
 /* ── note search (articles · topics · faq · history) ─────────────── */
@@ -8686,8 +8836,10 @@ const Atlas = (() => {
 
 /* ── wiring ──────────────────────────────────────────────────── */
 let runGen = 0;  // discards a render whose data load was overtaken by newer input
-async function run(){
+const REST = 350;  // ms the typing has to rest, on top of the usual wait, before close matches are looked for
+async function run(typing){
   const input = $q.value.trim();
+  $status.classList.remove("close");
   lastTerms = [];                          // whatever is drawn next says which words it marks
   if (source !== "maps") Atlas.sleep();
   if (source === "timeline"){ renderTimeline(input); return; }   // renders even with an empty box
@@ -8785,10 +8937,21 @@ async function run(){
     if (gen !== runGen) return;
   }
   const ref = parseRef(input);
-  if (ref) renderRef(ref); else renderSearch(input);
+  if (ref) return renderRef(ref);
+  if (renderSearch(input)) return;
+  if (typing){
+    await new Promise(done => setTimeout(done, REST));
+    if (gen !== runGen || $q.value.trim() !== input) return;
+  }
+  renderClose(input);
 }
-$q.addEventListener("input", () => { syncClearQ(); clearTimeout(pending); pending = setTimeout(run, 180); });
-$q.addEventListener("keydown", e => { if (e.key === "Enter"){ clearTimeout(pending); keepSearch(); run(); } });
+$q.addEventListener("input", () => { syncClearQ(); clearTimeout(pending); pending = setTimeout(run, 180, true); });
+$q.addEventListener("keydown", e => {
+  if (e.key !== "Enter" || e.isComposing) return;
+  clearTimeout(pending); keepSearch();
+  const ref = source === "bible" && parseRef($q.value);
+  if (ref) openRef(ref); else run();
+});
 
 /* ── the clear ✕ ──────────────────────────────────────────────
    Called from every place the box's contents change, which is the only reason this
@@ -9225,7 +9388,7 @@ function keepSearch(){
 function renderBlankSearch(){
   $status.textContent = "";
   const l = searches();
-  $res.innerHTML = '<p class="none">Type a reference such as John 3:16, or any words you remember, such as “born again”.</p>' +
+  $res.innerHTML = '<p class="none">Type a reference such as John 3:16, or any words you remember. They do not have to be exact.</p>' +
     (l.length ? '<section class="blk"><h2>Recent</h2><div class="rows">' + l.map(s => '<button type="button" class="row again" data-again="' + esc(s) + '">' + ic("history", true) + esc(s) + '</button>').join("") + '</div></section>' : "");
 }
 const TITLES = 100;
@@ -9241,6 +9404,10 @@ $res.addEventListener("click", e => {
   const a = e.target.closest("[data-again]");
   if (a){ $q.value = a.dataset.again; syncClearQ(); keepSearch(); run(); $q.focus({ preventScroll: true }); }
   else if (e.target.closest("[data-alltitles]")) renderTitles(source, true);
+  else if (e.target.closest("[data-pickbook]")) go("read");
+  else if (e.target.closest("[data-allbooks]")) document.querySelector('#popTest [data-ot="all"]').click();
+  else if (e.target.closest("[data-ownall]")) selectSource("marks", true, $q.value);
+  else if (e.target.closest("[data-searchin]")){ document.querySelector('#popTrans [data-t="' + e.target.closest("[data-searchin]").dataset.searchin + '"]').click(); $q.focus({ preventScroll: true }); }
 });
 
 let bibleWords = "";       // the Bible search keeps its own words; every other list opens unfiltered
