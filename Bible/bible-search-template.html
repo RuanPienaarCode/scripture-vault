@@ -187,6 +187,25 @@
   .doors b{display:block;font-size:16px;font-weight:600}
   .doors span{flex:1;min-width:0}
   .doors small{display:block;font-size:13.5px;color:var(--muted)}
+  .doors .off{display:flex;align-items:center;gap:16px;min-height:66px;padding:10px 0;border-bottom:1px solid var(--line);color:var(--muted)}
+  .doors .off>.ic{width:22px;height:22px;flex:none}
+  .doors .off.told{flex-wrap:wrap}
+  .doors .off .get.told{flex:1 1 100%;max-width:none;justify-content:flex-start;margin-left:38px}
+  .doors .off .get{flex:0 1 auto;justify-content:flex-end;max-width:55%}
+  .doors .off .get button{width:auto;min-height:36px;padding:0 14px;background:var(--panel);border:1px solid var(--line);color:var(--ink)}
+  .doors .off .get button>.ic:first-child{width:16px;height:16px;color:inherit}
+  /* What can be downloaded, and how that is going. */
+  .get{display:flex;flex-wrap:wrap;align-items:center;gap:8px 0}
+  .get.told .said{margin-right:12px}
+  .get .said,.kept .said{font-size:13.5px;color:var(--muted)}
+  .get .said:focus{outline:none}
+  .get .btn .ic{width:16px;height:16px}
+  .kept{display:flex;flex-wrap:wrap;align-items:center;gap:0 12px;margin-top:22px;color:var(--muted);font-size:13.5px}
+  .kept .lnk{color:inherit}
+  .fault,.askfor{max-width:480px;padding:20px 0}
+  .fault>.ic,.askfor>.ic{width:32px;height:32px;margin-bottom:10px;color:var(--accent)}
+  .fault p,.askfor p{margin:0 0 12px}
+  .fault b,.askfor b{display:block;font:600 21px/1.25 var(--head);margin-bottom:6px}
   .about{margin-top:26px;color:var(--muted);font-size:13px}
 
   /* ── the page that searches and lists ── */
@@ -937,6 +956,7 @@
   .cmp h3 span{font-weight:400;color:var(--muted)}
   .study-body .cmp .scr{font:400 17px/1.5 var(--scr);margin:4px 0 2px}
   .study-body .cmp .muted{margin:4px 0 2px}
+  .cmp .kept,.study-body .kept{margin-top:6px}
   .cmp .lnk,.lk+.lnk,.lk .lnk{text-decoration:underline;text-underline-offset:3px}
   .lk-pick{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 12px}
   .lk-pick button{min-height:36px;font-size:14px;padding:0 12px;color:var(--ink)}
@@ -1308,7 +1328,6 @@
   a.mp-row .mp-name{color:var(--accent-2)}
   a.mp-row:hover .mp-name{color:var(--accent)}
   .mp-meta{display:inline-block;font-size:11.5px;font-weight:300;color:var(--muted);margin-top:2px}
-  .mp-geo{display:inline-block;font-family:var(--mono);font-size:10.5px;color:var(--muted-2);margin-left:8px}
 
   /* book context */
   .ctx-row{margin:0 0 9px}
@@ -1363,6 +1382,7 @@
     .icb,.clearq{width:44px;height:44px}
     .row{min-height:44px}
     #home{padding:14px 16px 24px}
+    .doors .off .get button{min-height:44px}
     .fake{display:flex;align-items:center;gap:10px;width:100%;height:48px;padding:0 14px;border:1.5px solid var(--muted);border-radius:10px;
       background:var(--panel);color:var(--muted);font-size:16px;text-align:left;cursor:pointer}
     .hero{margin-top:14px;padding:22px 64px 22px 20px}
@@ -1373,7 +1393,8 @@
     .books{grid-template-columns:minmax(0,1fr)}
     .books [data-book]{min-height:44px;padding:0 9px;font-size:16px}
     .chs button{min-height:44px}
-    .doors button{gap:12px}
+    .doors button,.doors .off{gap:12px}
+    .doors .off .get.told{margin-left:34px}
     .panel,#popBooks{top:auto;left:0;right:0;bottom:0;width:auto;max-height:82%;border-width:1px 0 0;border-radius:16px 16px 0 0;animation:sheet .26s var(--ease)}
     #popBooks{height:86%;max-height:86%}
     .panel>div,.study .study-body{padding-bottom:84px}
@@ -1520,6 +1541,8 @@
 <symbol id="i-settings" viewBox="0 0 24 24"><path d="M9.671 4.136a2.34 2.34 0 0 1 4.659 0 2.34 2.34 0 0 0 3.319 1.915 2.34 2.34 0 0 1 2.33 4.033 2.34 2.34 0 0 0 0 3.831 2.34 2.34 0 0 1-2.33 4.033 2.34 2.34 0 0 0-3.319 1.915 2.34 2.34 0 0 1-4.659 0 2.34 2.34 0 0 0-3.32-1.915 2.34 2.34 0 0 1-2.33-4.033 2.34 2.34 0 0 0 0-3.831A2.34 2.34 0 0 1 6.35 6.051a2.34 2.34 0 0 0 3.319-1.915" /> <circle cx="12" cy="12" r="3" /></symbol>
 <symbol id="i-tags" viewBox="0 0 24 24"><path d="M13.172 2a2 2 0 0 1 1.414.586l6.71 6.71a2.4 2.4 0 0 1 0 3.408l-4.592 4.592a2.4 2.4 0 0 1-3.408 0l-6.71-6.71A2 2 0 0 1 6 9.172V3a1 1 0 0 1 1-1z" /> <path d="M2 7v6.172a2 2 0 0 0 .586 1.414l6.71 6.71a2.4 2.4 0 0 0 3.191.193" /> <circle cx="10.5" cy="6.5" r=".5" fill="currentColor" /></symbol>
 <symbol id="i-type" viewBox="0 0 24 24"><path d="M12 4v16" /> <path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2" /> <path d="M9 20h6" /></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol>
+<symbol id="i-file-warning" viewBox="0 0 24 24"><path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z" /> <path d="M12 9v4" /> <path d="M12 17h.01" /></symbol>
 <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol>
 </svg>
 <nav id="places" aria-label="Places">
@@ -1703,6 +1726,7 @@ __TRANS_MENU__
   <!-- One heading, rewritten per list: it names the panel to a screen reader. -->
   <h2 id="viewHeading" class="sr-only">Bible</h2>
   <section id="results" role="tabpanel" aria-labelledby="viewHeading"></section>
+  <p class="kept" id="own" hidden></p>
   </div>
 
   <!-- The reader lives INSIDE main, as a sibling page: body.reading hides the
@@ -1714,9 +1738,8 @@ __TRANS_MENU__
 <div class="panel" id="popTr" role="dialog" aria-label="Translation" hidden></div>
 <div class="panel" id="popAa" role="dialog" aria-label="Reading options" hidden></div>
 
-<template id="aboutPage"><p class="about">Generated __GENERATED__ from the vault — Bible full text (__TRANS_DOT__)__CONTENT_SUMMARY__.
-  __SELF_CONTAINED__ Personal study use only; the NLT, ESV, AMP and article text is
-  copyrighted — don't share this file.</p></template>
+<template id="aboutPage"><p class="about">Page made on __GENERATED__ with __TRANS_DOT__.
+  __SELF_CONTAINED__ Some Bibles and notes are under copyright, so check before you share this file.</p></template>
 
 __DATA_SCRIPTS__
 
@@ -1739,27 +1762,45 @@ const _dcache = {};
 // trans → in-flight Promise, so parallel callers share one read
 const _dloading = {};
 /* One place to turn a payload — inline <script> or sidecar string — into data.
-   Every failure here is a build or a sync fault rather than anything the reader
-   did, so the message names WHICH payload: a bare "Unexpected token < in JSON"
-   out of a half-synced sidecar is the least actionable error this page can raise.
-   A missing element and unparseable text are the same failure to a caller, so
-   they share one throw. Callers that legitimately expect an absent payload keep
-   their own `if (!el)` ahead of this and never reach it. */
-function payload(id, txt){
-  if (txt == null){
-    const el = document.getElementById(id);
-    if (!el) throw new Error('The "' + id + '" payload is not in this page — the layer that needs it should have been hidden at build time.');
-    txt = el.textContent;
-  }
-  try { return JSON.parse(txt); }
-  catch (e) { throw new Error('The "' + id + '" payload is not valid JSON — it may still be syncing, or the build that wrote it was interrupted.'); }
+   Every failure here is a build or a sync fault rather than anything the reader did, and
+   the reader is told which part of the page it is and what to do, in their words: `plain`
+   marks an error that was written for them, here or by the plugin. What the system said
+   goes to the console. Callers that legitimately expect an absent payload keep their own
+   `if (!el)` ahead of this and never reach it. */
+const PART_NAMES = { lex: "The dictionary", cmx: "The commentary", mp: "The map", bm: "The map", ab: "The articles", xr: "The references", xa: "The references", od: "The calendar", cd: "Church history", pd: "The prayers" };
+const partName = id => /^bd-/.test(id) ? "The " + transName(id.slice(3)) : /^cm-/.test(id) ? "The commentary" : PART_NAMES[id] || "This part of the page";
+const forReader = msg => Object.assign(new Error(msg), { plain: true });
+function unread(id, e){
+  if (e && e.plain && e.message) return e;
+  try { console.warn("Bible Search:", id, e); } catch (x) {}
+  return forReader(partName(id) + " could not be read. It may still be syncing to this device.");
 }
+const noHost = () => forReader("This page is read inside Obsidian, with the Bible Search plugin. Open it there.");
+function payload(id, txt){
+  try { return JSON.parse(txt == null ? document.getElementById(id).textContent : txt); }
+  catch (e) { throw unread(id, e); }
+}
+// What `load` answers with, or an error in the reader's words.
+const reading = (id, load) => { try { return Promise.resolve(load(id)).catch(e => { throw unread(id, e); }); } catch (e) { return Promise.reject(unread(id, e)); } };
+/* Something could not be read: why, and a button that tries it once more. */
+const tries = {};
+let triesMade = 0;
+function fault(e, again, title){
+  delete tries[triesMade - 20];
+  tries[++triesMade] = again;
+  return '<div class="fault" role="alert">' + ic("file-warning") + '<p>' + (title ? '<b>' + esc(title) + '</b>' : "") + esc(e && e.plain ? e.message : unread("", e).message) + '</p>' +
+    '<button type="button" class="btn" data-retry="' + triesMade + '">Try again</button></div>';
+}
+document.addEventListener("click", e => {
+  const b = e.target.closest && e.target.closest("[data-retry]"), again = b && tries[b.dataset.retry];
+  if (again){ b.disabled = true; again(); }
+});
+// A Bible as it is read: a mark for a new paragraph in some printed Bibles is not one of its words.
+const bibleRows = rows => { for (const r of rows) if (r[3].indexOf("\u00b6") >= 0) r[3] = r[3].replace(/\u00b6\s*/g, "").trim(); return rows; };
 function D(t){ /* trans -> [ [bookIdx, chapter, verse, text], ... ] canonical order */
   let d = _dcache[t];
   if (!d){
-    const el = document.getElementById("bd-" + t);
-    if (!el) throw new Error(t + " is not loaded — await ensureData() first");
-    d = _dcache[t] = payload("bd-" + t, el.textContent);
+    d = _dcache[t] = bibleRows(payload("bd-" + t));
   }
   return d;
 }
@@ -1772,8 +1813,8 @@ function ensureOne(t){
   if (!_dloading[t]){
     const host = window.bibleSearchLoadData;
     _dloading[t] = host
-      ? host("bd-" + t).then(txt => { _dcache[t] = payload("bd-" + t, txt); })
-      : Promise.reject(new Error("This page loads its verse text through the Bible Search plugin — open it inside Obsidian, or rebuild with --inline for a standalone file."));
+      ? reading("bd-" + t, host).then(txt => { _dcache[t] = bibleRows(payload("bd-" + t, txt)); })
+      : Promise.reject(noHost());
     // Settled either way, the slot is cleared: on success _dcache serves it, and on
     // failure the next attempt retries (a sidecar still syncing from iCloud).
     _dloading[t].then(() => { delete _dloading[t]; }, () => { delete _dloading[t]; });
@@ -1818,8 +1859,8 @@ function loadPayload(id){
   if (!_ploading[id]){
     const host = window.bibleSearchLoadData;
     _ploading[id] = host
-      ? host(id).then(txt => { delete _ploading[id]; return (_pcache[id] = payload(id, txt)); })
-      : Promise.reject(new Error("This layer loads from the vault through the Bible Search plugin — open this page inside Obsidian."));
+      ? reading(id, host).then(txt => { delete _ploading[id]; return (_pcache[id] = payload(id, txt)); })
+      : Promise.reject(noHost());
     // Clear the slot on failure so the next open retries: the usual cause is a
     // sidecar that hasn't finished syncing from iCloud yet, which fixes itself.
     _ploading[id].catch(() => { delete _ploading[id]; });
@@ -2014,8 +2055,8 @@ async function loadMarks(){
       marksFrozen = null;
     } catch (e){
       raw = null;
-      marksFrozen = "Your marks file couldn’t be read (" + ((e && e.message) || e) +
-        "), so nothing new will be saved until it can. Reopen this view once the vault has finished syncing.";
+      console.warn("Bible Search:", e);
+      marksFrozen = "Your highlights and notes could not be read, so nothing new is saved until they can. They may still be syncing to this device. Open this page again in a moment.";
     }
   }
   // Changes made before the file could be read: merge them in rather than drop them.
@@ -2115,7 +2156,8 @@ async function writeMarks(){
   catch (e){
     _noteFrom = Object.assign(_noteFrom, from);
     for (const k of Object.keys(from)) if (from[k] && !MARKS.nt[k]) MARKS.changed.nt[k] = from[k].m;
-    return "Couldn’t save to the vault: " + ((e && e.message) || e);
+    console.warn("Bible Search:", e);
+    return e && e.plain ? e.message : "This could not be saved in the vault. It is kept on this device and saved with your next change.";
   }
   // Changed meanwhile: this page's copy stands, and the save already on its way
   // merges it again. A plugin from before merging returns nothing.
@@ -2209,8 +2251,8 @@ function ensureLex(){
   if (!_lexLoading){
     const host = window.bibleSearchLoadData;
     _lexLoading = host
-      ? host("lex").then(txt => { _lex = payload("lex", txt); })
-      : Promise.reject(new Error("The dictionary loads through the Bible Search plugin — open this page inside Obsidian."));
+      ? reading("lex", host).then(txt => { _lex = payload("lex", txt); })
+      : Promise.reject(noHost());
     _lexLoading.catch(() => { _lexLoading = null; });
   }
   return _lexLoading;
@@ -2516,6 +2558,8 @@ function parseTerms(input){
   }
   return out;
 }
+// “a”, “b” and “c”.
+const andList = (said, w, i, all) => said + (i === all.length - 1 ? " and " : ", ") + w;
 // The last form is esc()'s: highlight() runs over escaped text.
 const ANY_APOSTROPHE = "(?:['\u2018\u2019\u02bb\u02bc\u2032]|&#39;)";
 const escRe = s => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&").replace(/'/g, ANY_APOSTROPHE);
@@ -2812,7 +2856,7 @@ function renderNotes(coll, input){
     }
     if (ok) scored.push([i, score, terms.length > 1 ? proximity(blobOf(ART[i], x), terms) : 0]);
   }
-  const noun = NOTE_NOUN[coll], label = terms.map(w => '“' + esc(w) + '”').join(" + ");
+  const noun = NOTE_NOUN[coll], label = terms.map(w => '“' + esc(w) + '”').reduce(andList);
   $status.innerHTML = scored.length
     ? '<strong>' + scored.length + '</strong> ' + noun + (scored.length === 1 ? '' : 's') + ' matching ' + label
     : 'No ' + noun + 's matching ' + label + ' — try a different or shorter word.';
@@ -2943,9 +2987,9 @@ function renderWords(input){
     }
     if (ok) scored.push([i, score]);
   }
-  const label = terms.map(w => '“' + esc(w) + '”').join(" + ");
+  const label = terms.map(w => '“' + esc(w) + '”').reduce(andList);
   if (!scored.length){
-    $status.textContent = "No Hebrew or Greek words matching " + terms.map(w => "“" + w + "”").join(" + ") +
+    $status.textContent = "No Hebrew or Greek words matching " + terms.map(w => "“" + w + "”").reduce(andList) +
       " — try the English meaning (love, covenant), the sound (agape, chesed), or a Strong's number (G26).";
     $res.innerHTML = '<div class="empty"><div class="big">🔤</div>No matching words.</div>';
     return;
@@ -3019,8 +3063,8 @@ function ensureCmx(){
   if (!_cmxLoading){
     const host = window.bibleSearchLoadData;
     _cmxLoading = host
-      ? host("cmx").then(txt => { _cmx = payload("cmx", txt); })
-      : Promise.reject(new Error("The commentary index loads through the Bible Search plugin — open this page inside Obsidian."));
+      ? reading("cmx", host).then(txt => { _cmx = payload("cmx", txt); })
+      : Promise.reject(noHost());
     _cmxLoading.catch(() => { _cmxLoading = null; });
   }
   return _cmxLoading;
@@ -3157,7 +3201,7 @@ function renderCommentarySearch(input){
   // deduped: "the fear of the Lord" drops "the" twice, and saying so twice reads
   // like two different words were thrown away
   const dropped = [...new Set(raw.filter(w => stop.has(w)))];
-  const label = terms.map(w => '“' + esc(w) + '”').join(" + ");
+  const label = terms.map(w => '“' + esc(w) + '”').reduce(andList);
   $status.innerHTML = hits.length
     ? '<strong>' + hits.length.toLocaleString() + '</strong> passage' + (hits.length === 1 ? '' : 's') +
       ' of commentary on ' + label +
@@ -3848,7 +3892,7 @@ async function openVerse(t, bi, ch, v, dir, keep){
   catch (e){
     if (seq !== openSeq) return;
     if (keep && keep.boot) return go("home");       // nothing to go back to: the page has only just opened
-    openPage("Couldn’t load " + esc(t), "", '<p class="muted">' + esc(String((e && e.message) || e)) + '</p>');
+    openPage(esc(chName(bi, ch)), "", fault(e, () => openVerse(t, bi, ch, v, dir, keep), "This chapter can’t be opened yet"));
     return;
   }
   if (seq !== openSeq) return;
@@ -3939,7 +3983,7 @@ function openNote(coll, i){
   // so its body may still be in the sidecar: read it, then open.
   if (!noteBodiesReady(coll)){
     ensureNoteBodies(coll).then(() => openNote(coll, i), e =>
-      openPage("Couldn’t open this article", "", '<p class="muted">' + esc(String((e && e.message) || e)) + '</p>'));
+      openPage(esc(notes(coll)[i][0]), "", fault(e, () => openNote(coll, i), "This article can’t be opened yet")));
     return;
   }
   const a = notes(coll)[i];
@@ -4175,7 +4219,8 @@ function verseIn(t, bi, ch, v){
 }
 async function renderCompare(box, t, bi, ch, v){
   const at = studyAt, order = [t].concat(TRANS.filter(x => x !== t));
-  box.innerHTML = '<div class="cmp">' + order.map((x, i) => '<section><h3>' + esc(transName(x)) + (i ? "" : ' <span>reading now</span>') + '</h3><p class="muted">Loading…</p></section>').join("") + '</div>';
+  box.innerHTML = '<div class="cmp">' + order.map((x, i) => '<section><h3>' + esc(transName(x)) + (i ? "" : ' <span>reading now</span>') + '</h3><p class="muted">Loading…</p></section>').join("") +
+    shelf().filter(x => x.kind === "bible" && TRANS.indexOf(x.key) < 0).map(x => '<section><h3>' + esc(x.name) + '</h3><p class="muted">' + (x.has ? "In your vault, but not on this page yet." : "Not in your vault yet.") + '</p>' + getHtml(x.key) + '</section>').join("") + '</div>';
   const parts = Array.from(box.querySelectorAll("section"));
   for (let i = 0; i < order.length; i++){
     let html;
@@ -4183,7 +4228,8 @@ async function renderCompare(box, t, bi, ch, v){
       const text = await verseIn(order[i], bi, ch, v);
       html = text ? '<p class="scr">' + esc(text) + '</p>' : '<p class="muted">This verse is not in this Bible.</p>';
       if (i) html += '<button type="button" class="lnk" data-readin="' + esc(order[i]) + '">Read the chapter in ' + esc(order[i]) + '</button>';
-    } catch (e){ html = '<p class="muted">' + esc(String((e && e.message) || e)) + '</p>'; }
+    } catch (e){ html = fault(e, () => { if (studyAt === at && at.sub === "compare") renderCompare(box, t, bi, ch, v); }); }
+    if (i) html += ownPara(order[i]);
     if (studyAt !== at || at.sub !== "compare") return;
     parts[i].lastChild.remove();
     parts[i].insertAdjacentHTML("beforeend", html);
@@ -4228,14 +4274,13 @@ const LOOKUPS = 5;
 async function renderLookup(box, t, bi, ch, v){
   const at = studyAt, live = () => studyAt === at && at.sub === "words";
   if (!lexMeta()){
-    box.innerHTML = '<p class="muted">The Hebrew and Greek dictionary is not in your vault yet. You can add it in the plugin’s settings.</p>' +
-      (document.body.classList.contains("has-settings") ? '<button type="button" class="btn" data-settings>Open settings</button>' : "");
+    box.innerHTML = '<p class="muted">The Hebrew and Greek dictionary is not in your vault yet.</p>' + getOrSettings("words");
     return;
   }
   box.innerHTML = '<p class="muted">Loading the dictionary…</p>';
   let text;
   try { await ensureLex(); text = await verseIn(t, bi, ch, v) || ""; }
-  catch (e){ if (live()) box.innerHTML = '<p class="muted">' + esc(String((e && e.message) || e)) + '</p>'; return; }
+  catch (e){ if (live()) box.innerHTML = fault(e, () => { if (live()) renderLookup(box, t, bi, ch, v); }); return; }
   if (!live()) return;
   const greek = bi > OT_LAST, seen = new Set(), words = [];
   for (const w of foldQuotes(text).match(/[A-Za-z][A-Za-z'-]*/g) || []){
@@ -4247,7 +4292,7 @@ async function renderLookup(box, t, bi, ch, v){
   }
   if (!words.length){ box.innerHTML = '<p class="muted">None of the words of this verse are in the dictionary.</p>'; return; }
   box.innerHTML = '<div class="lk-pick" role="group" aria-label="Words of this verse">' + words.map(([w], i) =>
-    '<button type="button" class="pill" data-lk="' + i + '" aria-pressed="false">' + esc(w) + '</button>').join("") + '</div><div class="lk" aria-live="polite"></div>';
+    '<button type="button" class="pill" data-lk="' + i + '" aria-pressed="false">' + esc(w) + '</button>').join("") + '</div><div class="lk" aria-live="polite"></div>' + ownPara("words");
   const show = n => {
     const [w, k, hits] = words[n];
     box.querySelectorAll("[data-lk]").forEach(b => b.setAttribute("aria-pressed", String(+b.dataset.lk === n)));
@@ -4440,7 +4485,6 @@ function renderCommentary(box, data, ch, v){
    best identification of an ancient site, not a survey point: the footer says so
    once rather than hedging each row, since about half the dataset carries more
    than one candidate location and a caveat on every line would just be noise. */
-const degree = (n, pos, neg) => Math.abs(n).toFixed(4) + "° " + (n >= 0 ? pos : neg);
 
 /* ── the gesture recogniser ──────────────────────────────────────────────────
    Three surfaces on this page pan and zoom: the Atlas (which moves its view), the
@@ -4600,8 +4644,7 @@ function renderMap(data, bi, ch, v){
   const places = idx.map(i => data.p[i]).filter(Boolean);
   const rows = places.map(p => {
     const inner = '<span class="mp-name">' + esc(p[0]) + '</span>' +
-      '<span class="mp-meta">' + esc(p[3]) + '</span>' +
-      '<span class="mp-geo">' + degree(p[1], "N", "S") + " · " + degree(p[2], "E", "W") + '</span>';
+      '<span class="mp-meta">' + esc(p[3]) + '</span>';
     return p[4]
       ? '<a class="mp-row" href="' + vaultUrl(p[4]) + '">' + inner + '</a>'
       : '<div class="mp-row">' + inner + '</div>';
@@ -4972,7 +5015,7 @@ async function renderStudyBody(box, tab, t, bi, ch, v){
   let data;
   try { data = await loadPayload(id); }
   catch (e){
-    box.innerHTML = '<p class="muted">' + esc(String((e && e.message) || e)) + '</p>';
+    if (studyAt && studyAt.tab === tab && studyAt.v === v) box.innerHTML = fault(e, () => { if (box.isConnected) renderStudyBody(box, tab, t, bi, ch, v); });
     return;
   }
   // The Map tab's picture is drawn by the Atlas after the list is up; the list stands without it.
@@ -6242,13 +6285,17 @@ function otdPlaced(){
 function otdSec(label, cls){ return '<div class="otd-sec ' + cls + '">' + esc(label) + '<span class="otd-rule"></span></div>'; }
 function otdTodayKey(){ const n = new Date(); return String(n.getMonth() + 1).padStart(2, "0") + "-" + String(n.getDate()).padStart(2, "0"); }
 let otdKeys = null, otdIdx = 0;
+const dayName = k => new Date(2024, +k.slice(0, 2) - 1, +k.slice(3)).toLocaleDateString("en-GB", { day: "numeric", month: "long" });
+// The day the calendar opens on: today, or the next one that has something.
+function otdNext(){ otdInit(); const k = otdKeys[otdFirst]; return k ? { k, today: k === otdTodayKey() } : null; }
+let otdFirst = 0;
 function otdInit(){
   if (otdKeys) return;
   otdKeys = Object.keys(otd()).sort();
   const today = otdTodayKey();
   let i = otdKeys.indexOf(today);
   if (i < 0){ i = otdKeys.findIndex(k => k >= today); if (i < 0) i = 0; }   // nearest upcoming day, else first
-  otdIdx = i;
+  otdIdx = otdFirst = i;
 }
 function renderOnThisDay(filter){
   lastTerms = [];
@@ -6261,7 +6308,7 @@ function renderOnThisDay(filter){
   const terms = filter ? parseTerms(filter) : [];
   if (terms.length){ renderOtdSearch(terms, filter); return; }
   const k = otdKeys[otdIdx], day = otd()[k], isToday = k === otdTodayKey();
-  $status.innerHTML = isToday ? 'Today in the Christian year' : 'Browsing the Christian-year calendar';
+  $status.textContent = isToday ? "Today, " + dayName(k) : otdIdx === otdFirst && !otdNext().today ? "Nothing is listed for " + dayName(otdTodayKey()) + ". The next entry is " + dayName(k) + "." : "";
   let inner = "";
   const known = new Set(OTD_CATS.map(c => c[0]));
   for (const [cat, cls] of OTD_CATS){
@@ -6494,7 +6541,7 @@ function renderTranslations(filter){
 
   $status.innerHTML = terms.length
     ? '<strong>' + rows.length + '</strong> translation' + (rows.length === 1 ? '' : 's') +
-      ' matching ' + terms.map(w => '“' + esc(w) + '”').join(" + ")
+      ' matching ' + terms.map(w => '“' + esc(w) + '”').reduce(andList)
     : '<strong>' + TX.length + '</strong> English translations, ' + esc(sort[1]).toLowerCase();
 
   if (!rows.length){
@@ -7283,6 +7330,7 @@ const Atlas = (() => {
     p.setAttribute("d", ICON[name]); s.append(p);
     return s;
   }
+  const ownRow = (cls, kids, html) => { const e = h("div", { class: cls }, ...kids); e.insertAdjacentHTML("beforeend", html); return e; };
   const tool = (name, label, click) => btn("at-tool", icon(name), click, { "aria-label": label, title: label });
 
   /* ── the view, and moving it ── */
@@ -8103,9 +8151,8 @@ const Atlas = (() => {
         begun = false;                           // the next try opens it afresh
         if (stale()) return;
         cover(false);
-        const why = String((e && e.message) || e);
-        $status.textContent = "The map could not be loaded.";
-        $res.innerHTML = '<div class="empty"><div class="big">🗺️</div>' + esc(why) + '</div>';
+        $status.textContent = "";
+        $res.innerHTML = fault(e, run, "The map can’t be opened yet");
         return;
       }
       if (stale()) return;
@@ -8645,6 +8692,8 @@ const Atlas = (() => {
       return [head("More", "History on the map, and where the map comes from"),
         list(offered().map(k => btn("at-row at-tall", h("span", { class: "at-row-t" }, SETS[k].t, h("small", {}, SETS[k].sub)), () => openSet(k)))),
         STUDY.me && list([btn("at-row at-tall", h("span", { class: "at-row-t" }, "Models", h("small", {}, "Cities, altars, battles and more. Show or hide each kind")), () => open({ door: "models" }))]),
+        // What the plugin can add to the map, or take away. The page has the buttons; alone, the map has none.
+        typeof getHtml === "function" && onShelf("plates") && !STUDY.pl && ownRow("at-row at-tall at-get", [h("span", { class: "at-row-t" }, SETS.plates.t, h("small", {}, SETS.plates.sub))], getHtml("plates")),
         narrow && list([row("Measure", "Distances between places", () => open({ door: "measure" }))]),
         sect("Sources"),
         note("Places, verses and how sure each site is: ", web("https://www.openbible.info/geo/", "OpenBible.info"), ", ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), "."),
@@ -8652,7 +8701,8 @@ const Atlas = (() => {
         note("Coasts, lakes, rivers and today’s borders: Natural Earth, public domain."),
         (STUDY.em || STUDY.rm) && note("Kingdoms and borders: drawn for this map from the Bible’s own town and border lists, Josephus, inscriptions, and the atlases of G. A. Smith (1915) and W. R. Shepherd (1911), both public domain. Empires and their far edges: Cliopatria (Seshat Global History Databank), ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), ", changed."),
         STUDY.rd && note("Roman roads: Itiner-e, de Soto, Pazout, Brughmans and others, 2025, ", web("https://creativecommons.org/licenses/by/4.0/", "CC BY 4.0"), ", simplified."),
-        STUDY.me && note("Little models: drawn for this map, each tied to its place and verses.")];
+        STUDY.me && note("Little models: drawn for this map, each tied to its place and verses."),
+        typeof ownLine === "function" && [["places", "Maps"], ["plates", SETS.plates.t]].filter(([k]) => ownLine(k)).map(([k, t], i) => [i === 0 && sect("In your vault"), ownRow("at-note kept", [h("span", {}, t)], ownLine(k).replace("In your vault, ", ""))])];
     },
   };
   /* The panels for the lists: one list, one thing in it, those that share a spot, Joshua's tribes, the old maps. */
@@ -8803,7 +8853,7 @@ const Atlas = (() => {
   // drawn, and how many pins and names are.
   const look = (lat, lon, s) => go({ ...spot(lat, lon), s }, 0);
   const where = (lat, lon) => at(spot(lat, lon));
-  return { render, sleep, escape, goTo, box, fill, small: e => { const m = smalls.get(e); return m && { names: m.names, on: m.on, hits: m.hits.length }; }, setPictures, look, where, drawn: () => hits.length, settled, labels: () => named.map(l => ({ ...l, box: l.box.slice() })), usable: usable.promise };
+  return { render, sleep, escape, goTo, door: () => S.door, box, fill, small: e => { const m = smalls.get(e); return m && { names: m.names, on: m.on, hits: m.hits.length }; }, setPictures, look, where, drawn: () => hits.length, settled, labels: () => named.map(l => ({ ...l, box: l.box.slice() })), usable: usable.promise };
 })();
 /*END-ATLAS-VIEW*/
 
@@ -8830,9 +8880,9 @@ async function run(typing){
   if (source === "maps"){
     const mgen = ++runGen;
     if (!mapsOn()){
-      $status.textContent = "No maps in this vault yet.";
-      $res.innerHTML = '<div class="empty"><div class="big">\uD83D\uDDFA\uFE0F</div>' +
-        'Download the maps from the plugin\u2019s settings to fill this tab.</div>';
+      const x = onShelf("places");
+      $status.textContent = "";
+      $res.innerHTML = '<div class="askfor">' + ic("map") + '<p><b>The maps are not in your vault yet</b>' + esc(x && x.what ? x.what + "." : "They show where a chapter happened.") + '</p>' + getOrSettings("places") + '</div>';
       return;
     }
     await Atlas.render(() => mgen !== runGen);
@@ -8848,7 +8898,7 @@ async function run(typing){
       $status.textContent = "Loading the dictionary…";
       try { await ensureLex(); }
       catch (e){
-        if (wgen === runGen){ $status.textContent = String((e && e.message) || e); $res.innerHTML = ""; }
+        if (wgen === runGen){ $status.textContent = ""; $res.innerHTML = fault(e, run); }
         return;
       }
       if (wgen !== runGen) return;
@@ -8869,7 +8919,7 @@ async function run(typing){
       $status.textContent = "Loading the commentary index…";
       try { await ensureCmx(); }
       catch (e){
-        if (cgen === runGen){ $status.textContent = String((e && e.message) || e); $res.innerHTML = ""; }
+        if (cgen === runGen){ $status.textContent = ""; $res.innerHTML = fault(e, run); }
         return;
       }
       if (cgen !== runGen) return;
@@ -8887,7 +8937,7 @@ async function run(typing){
       $status.textContent = "Loading the articles…";
       try { await ensureNoteBodies(source); }
       catch (e){
-        if (ngen === runGen){ $status.textContent = String((e && e.message) || e); $res.innerHTML = ""; }
+        if (ngen === runGen){ $status.textContent = ""; $res.innerHTML = fault(e, run); }
         return;
       }
       if (ngen !== runGen) return;
@@ -8904,7 +8954,7 @@ async function run(typing){
     $status.textContent = "Loading " + need.join(", ") + "…";
     try { await ensureData(chosen()); }
     catch (e){
-      if (gen === runGen){ $status.textContent = String((e && e.message) || e); $res.innerHTML = ""; }
+      if (gen === runGen){ $status.textContent = ""; $res.innerHTML = fault(e, run); }
       return;
     }
     if (gen !== runGen) return;
@@ -9064,7 +9114,7 @@ const SOURCES = {
   maps:      { place: "map", name: "Map" },
   words:         { name: "Dictionary", icon: "book-a", say: () => { const m = lexMeta(); return m ? m.n.toLocaleString("en") + " Hebrew and Greek words" : "Hebrew and Greek words"; } },
   prayers:       { name: "Prayers", icon: "hand-heart", say: () => { const n = notes("prayers").length; return n + " prayer" + (n === 1 ? "" : "s"); } },
-  onthisday:     { name: "On this day", icon: "calendar-days", say: () => "What happened on today’s date" },
+  onthisday:     { name: "On this day", icon: "calendar-days", say: () => { const n = otdNext(); return !n ? "Church calendar" : n.today ? "Today: " + otd()[n.k].entries[0].title : "Next entry: " + dayName(n.k); } },
   timeline:      { name: "Timeline", icon: "history", say: () => "Creation to the first churches" },
   churchhistory: { name: "Church history", icon: "git-branch", say: () => "How the churches branched, as a family tree" },
   topics:        { name: "Topics", icon: "tags", say: () => "Key verses gathered by theme" },
@@ -9226,11 +9276,78 @@ function toggleBook(book){
   else openFrom(el);
 }));
 
+/* ── what is in the vault, and what can be ── The plugin keeps the list: every Bible and extra
+   it can fetch, how large it is, and whether it is there. The page asks by name and is told in
+   words how it went. With an older plugin, or none, the list is empty and nothing is offered. */
+function shelf(){
+  try { const l = JSON.parse(window.bibleSearchShelf()); return Array.isArray(l) ? l.filter(x => x && typeof x.key === "string" && typeof x.name === "string") : []; }
+  catch (e) { return []; }
+}
+const onShelf = key => shelf().find(x => x.key === key) || null;
+const EXTRA_OF = { words: "words", prayers: "prayers", onthisday: "onthisday", churchhistory: "churchhistory" };
+const getting = {};        // key → { busy, msg, failed }: outlives the place that shows it
+function getButton(x, short){
+  const g = getting[x.key] || {};
+  if (g.busy || g.done) return "";
+  const word = g.failed ? "Try again" : x.has ? "Show" : short ? x.size : "Download, " + x.size;
+  return '<button type="button" class="btn" data-get="' + esc(x.key) + '" aria-label="' + esc(g.failed ? "Try again: " + x.name : x.has ? "Show " + x.name : "Download " + x.name + ", " + x.size) + '">' + (g.failed || x.has ? "" : ic("download")) + esc(word) + '</button>';
+}
+function getHtml(key, short){
+  const x = onShelf(key);
+  const msg = (getting[key] || {}).msg || "";
+  return x ? '<span class="get' + (msg ? " told" : "") + '" data-shelf="' + esc(key) + '"' + (short ? " data-short" : "") + '><span class="said" role="status">' + esc(msg) + '</span>' + getButton(x, short) + '</span>' : "";
+}
+const getOrSettings = key => getHtml(key) || (document.body.classList.contains("has-settings") ? '<button type="button" class="btn" data-settings>Open settings</button>' : '<p class="muted">You can add it in the plugin’s settings.</p>');
+// For what is there: how large it is, and a way to be rid of it. Obsidian's own window asks again.
+function ownLine(key){
+  const x = onShelf(key);
+  return !x || !x.has ? "" : 'In your vault, ' + esc(x.size) + ' <button type="button" class="lnk" data-drop="' + esc(key) + '" aria-label="Remove ' + esc(x.name) + '">Remove</button><span class="said" role="status"></span>';
+}
+const ownPara = key => { const l = ownLine(key); return l && '<p class="kept">' + l + '</p>'; };
+function paintShelf(key){
+  const x = onShelf(key);
+  document.querySelectorAll('[data-shelf="' + key + '"]').forEach(el => {
+    const said = el.firstChild, b = el.querySelector("button"), held = el.contains(document.activeElement);
+    said.textContent = (getting[key] || {}).msg || "";
+    el.classList.toggle("told", !!said.textContent);
+    if (el.parentNode.classList.contains("off")) el.parentNode.classList.toggle("told", !!said.textContent);
+    const html = x ? getButton(x, el.hasAttribute("data-short")) : "";
+    if (b && b.outerHTML === html) return;
+    if (b) b.remove();
+    said.insertAdjacentHTML("afterend", html);
+    said.tabIndex = -1;   // where the button was, while there is none
+    if (held) (el.querySelector("button") || said).focus({ preventScroll: true });
+  });
+}
+async function getExtra(key){
+  if (getting[key] && getting[key].busy) return;
+  const say = (msg, more) => { getting[key] = msg ? { msg, ...more } : null; paintShelf(key); };
+  say("Downloading…", { busy: true });
+  let r;
+  try { r = await window.bibleSearchAdd(key, m => { if (getting[key] && getting[key].busy) say(String(m), { busy: true }); }); }
+  catch (e) { r = { done: false, message: "That did not work. Nothing is lost." }; }
+  if (r && r.done) say("In your vault.", { done: true });
+  else say(r && r.message, { failed: true });
+}
+document.addEventListener("click", async e => {
+  const on = sel => e.target.closest && e.target.closest(sel), get = on("[data-get]"), drop = on("[data-drop]");
+  if (get) return void getExtra(get.dataset.get);
+  if (!drop || typeof window.bibleSearchRemove !== "function") return;
+  let r;
+  try { r = await window.bibleSearchRemove(drop.dataset.drop); } catch (x) { r = null; }
+  const said = drop.parentNode && drop.parentNode.querySelector(".said");
+  if (r && r.done) getting[drop.dataset.drop] = null;
+  if (said) said.textContent = r && r.done ? "Removed." : r ? r.message || "" : "That did not work.";
+});
+
 /* ── Explore ── */
 function renderExplore(){
+  const door = s => hasSource(s)
+    ? '<button type="button" data-exp="' + s + '">' + ic(SOURCES[s].icon) + '<span><b>' + esc(SOURCES[s].name) + '</b><small>' + esc(SOURCES[s].say()) + '</small></span>' + ic("chevron-right", true) + '</button>'
+    : EXTRA_OF[s] && onShelf(EXTRA_OF[s])
+    ? '<div class="off' + ((getting[EXTRA_OF[s]] || {}).msg ? " told" : "") + '">' + ic(SOURCES[s].icon) + '<span><b>' + esc(SOURCES[s].name) + '</b><small>' + esc(onShelf(EXTRA_OF[s]).what || "") + '</small></span>' + getHtml(EXTRA_OF[s], true) + '</div>' : "";
   document.getElementById("explore").innerHTML = '<h1>Explore</h1><div class="doors">' +
-    Object.keys(SOURCES).filter(s => SOURCES[s].icon && hasSource(s)).map(s =>
-      '<button type="button" data-exp="' + s + '">' + ic(SOURCES[s].icon) + '<span><b>' + esc(SOURCES[s].name) + '</b><small>' + esc(SOURCES[s].say()) + '</small></span>' + ic("chevron-right", true) + '</button>').join("") +
+    Object.keys(SOURCES).filter(s => SOURCES[s].icon).map(door).join("") +
     '<button type="button" data-settings>' + ic("settings") + '<span><b>Settings</b><small>Bibles, extras and your notes</small></span>' + ic("chevron-right", true) + '</button></div>' +
     document.getElementById("aboutPage").innerHTML;
 }
@@ -9435,6 +9552,11 @@ function selectSource(s, focusInput, words, back){
   document.getElementById("tool").dataset.source = s;
   document.getElementById("showMarks").hidden = p !== "notes";
   document.getElementById("toolBack").hidden = p !== "explore";
+  const own = document.getElementById("own");
+  own.innerHTML = EXTRA_OF[s] ? ownLine(EXTRA_OF[s]) : "";
+  own.hidden = !own.firstChild;
+  // With no maps there is nothing to search on this page.
+  document.querySelector(".searchbar").hidden = s === "maps" && !mapsOn();
   nameWordsBack(null);
   const title = document.getElementById("placeTitle");
   title.textContent = SOURCES[s].name;
@@ -9449,6 +9571,45 @@ function selectSource(s, focusInput, words, back){
   if (focusInput && s !== "maps") (bible ? $q : title).focus({ preventScroll: true });
   return run();
 }
+/* ── the page is made again while it is open ── A Bible or an extra was added, or a note
+   refreshed: the plugin asks where the reader is, loads the new page, and hands that back
+   before the page starts. While a note is being written it waits. */
+window.bibleSearchBusy = () => { const e = document.activeElement; return _composing || !!(e && document.hasFocus() && e.closest(".study") && e.matches("textarea:not([readonly]),input")); };
+window.bibleSearchWhere = () => {
+  const on = $reader.hidden ? null : curNav, open = on && studyAt && $reader.querySelector(".rv.studying"), p = open || on && verseAtTop();
+  const at = on ? under : here();
+  return JSON.stringify({ at: at && { place: at.place, box: at.box, source: at.source || source, q: at.q != null ? at.q : $q.value, y: at.y, book: at.book }, door: !on && source === "maps" && Atlas.door() === "more",
+    read: on && { t: on.t, b: on.bi, c: on.ch, v: p ? +p.dataset.v : 1, top: p && window.scrollY > 0 ? p.getBoundingClientRect().top : null, study: !!open, sub: open ? studyAt.sub : null } });
+};
+let backTo = null;
+window.bibleSearchReturn = text => { try { backTo = JSON.parse(text); } catch (e) { backTo = null; } };
+// Goes there, or answers false: what was asked for may have been removed since.
+function comeBack(w){
+  const at = w && w.at, r = w && w.read;
+  const place = at && (at.place === "search" || PLACES.indexOf(at.place) >= 0) && BOXES.indexOf(at.box) >= 0 && (at.box !== "tool" || SOURCES[at.source] && hasSource(at.source));
+  const read = r && TRANS.indexOf(r.t) >= 0 && validCh(r.b, r.c);
+  if (!place && !read) return false;
+  const listed = place ? showUnder({ place: at.place, box: at.box, source: at.source, q: String(at.q || ""), book: /^\d+$/.test(at.book) ? at.book : null }) : showPlace("home");
+  if (w.door) Atlas.goTo("more");
+  if (!read) return Promise.resolve(listed).then(() => landAt(+at.y || 0));
+  return openVerse(r.t, r.b, r.c, null, 0, { v: +r.v || 1, top: typeof r.top === "number" ? r.top : null, study: r.study === true, boot: true }).then(() => {
+    if (under && at) under.y = +at.y || 0;
+    const b = r.sub && $reader.querySelector('.study [data-sub="' + (SUBVIEWS[r.sub] ? r.sub : "") + '"]');
+    if (b) b.click();
+  });
+}
+/* The plugin's settings write how the reader likes to read to the same place the page does. */
+window.bibleSearchReadingChanged = () => {
+  const was = recall("bs-trans");
+  ["bs-theme", "bs-size", "bs-trans"].forEach(k => { delete _kept[k]; });
+  const p = verseAtTop(), top = p && window.scrollY > 0 ? p.getBoundingClientRect().top : null, t = recall("bs-trans");
+  applyTheme(); applyReading();
+  if (panelBy && panelBy.dataset.panel === "aa") showOptions();
+  if (top != null) landAt(window.scrollY + p.getBoundingClientRect().top - top);
+  if (TRANS.indexOf(t) >= 0 && t !== was) readIn(t);
+  if (box === "home" && $reader.hidden) renderHome();
+};
+
 document.getElementById("showMarks").addEventListener("click", e => {
   const b = e.target.closest("[data-marks]");
   if (b){ marksShow = b.dataset.marks; run(); }
@@ -9683,7 +9844,10 @@ function start(){
   const p = PLACES.indexOf(recall("bs-place")) >= 0 ? recall("bs-place") : "home", pos = readPos();
   const done = () => { booting = false; };
   booting = true;
-  if (p === "read" && pos){ markPlace("read"); readAt(pos, null, true).then(done, done); }
+  let back = false;
+  try { back = !!backTo && comeBack(backTo); } catch (e) { back = false; }
+  if (back) Promise.resolve(back).then(done, done);
+  else if (p === "read" && pos){ markPlace("read"); readAt(pos, null, true).then(done, done); }
   else { go(p); done(); }
 }
 if (document.readyState === "complete") setTimeout(start, 50);
