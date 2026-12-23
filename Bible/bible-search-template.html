@@ -7760,7 +7760,18 @@ const Atlas = (() => {
   function drawRealmNames(era, plan){
     const pal = PALETTE[theme()], boxes = [];
     const z = V.s / K, inside = (i, X, Y) => { cx.setTransform(z, 0, 0, z, W / 2 - V.x * V.s, H / 2 - V.y * V.s); const on = cx.isPointInPath(realms.base.fills[i].p, X, Y, "evenodd"); cx.setTransform(dpr, 0, 0, dpr, 0, 0); return on; };
-    // A name may move to find room, but never out of its own borders, and rather covers a pin than goes missing.
+    // There no neighbour's name covers the marks of another land. The first kingdom, which the map is about, is always named.
+    const others = i => i && V.s < FAR && era.u ? dots.filter(d => !inside(i, (d[0] + d[2]) / 2, (d[1] + d[3]) / 2)) : [];
+    // Far out a kingdom can be hardly wider than its name, or smaller. Where that would cover the marks in it, the name stands
+    // against its side, left first: over the sea or open land, never on another kingdom.
+    const beside = (i, q, w, hh) => {
+      const b = V.s < FAR && era.u && realms.base.fills[i].b; if (!b) return [];
+      const l = b[0] * z + W / 2 - V.x * V.s, r = b[2] * z + W / 2 - V.x * V.s, y = (b[1] + b[3]) / 2 * z + H / 2 - V.y * V.s;
+      if (r - l > w * 3) return [];
+      return [l - w - 5, r + w + 5].flatMap(X => [0, -11, 11, -22, 22].map(d => [X - q[0], y + d - q[1]]))
+        .filter(([dx, dy]) => q[0] + dx - w > 2 && q[0] + dx + w < W - 2 && !realms.base.fills.some((f, j) => f.p && [-1, 0, 1].some(a => [-.7, .7].some(c => inside(j, q[0] + dx + a * w, q[1] + dy + c * hh)))));
+    };
+    // A name may move to find room, but no further out of its own borders than that, and rather covers a pin than goes missing.
     const write = (words, q, size, colour, hit, part) => {
       const font = "600 " + size + "px " + SANS, parts = words.split(" "), half = Math.ceil(parts.length / 2), rows = words.length > 13 && parts.length > 1 ? [parts.slice(0, half).join(" "), parts.slice(half).join(" ")] : [words];
       cx.font = font;
@@ -7768,8 +7779,9 @@ const Atlas = (() => {
       if (q[0] < 0 || q[0] > W || q[1] < 0 || q[1] > H) return;
       const at = d => [q[0] + d[0] - w - 2, q[1] + d[1] - hh, q[0] + d[0] + w + 2, q[1] + d[1] + hh], cut = d => at(d)[0] < 0 || at(d)[2] > W,
         tries = (hit ? SHIFTS : SHIFTS.slice(0, 5)).filter(d => !hit || inside(hit.i, q[0] + d[0], q[1] + d[1])).sort((a, b) => cut(a) - cut(b));      // whole before cut off by the edge
+      const near = () => hit ? beside(hit.i, q, w, hh).find(d => free(at(d))) : null;
       if (plan){ const d = tries.find(d => free(at(d))); return void boxes.push({ box: at(d || SHIFTS[0]), has: p => !!hit && inside(hit.i, p[0], p[1]) }); }
-      const to = tries.find(d => free(at(d))) || hit && tries.find(d => clear(at(d), taken));
+      const to = tries.find(d => free(at(d))) || near() || hit && tries.find(d => clear(at(d), taken.concat(others(hit.i))));
       if (!to) return;
       const box = at(to), X = q[0] + to[0], Y = q[1] + to[1];
       taken.push(box); named.push({ n: words, box, ...(part && { part }), ...(hit && { realm: hit.i, lat: C.latOf((Y - H / 2) / V.s + V.y), lon: C.lonOf((X - W / 2) / V.s + V.x) }) });
