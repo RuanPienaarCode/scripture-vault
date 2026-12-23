@@ -7827,7 +7827,7 @@ const Atlas = (() => {
     }
     backName.textContent = "Back to " + mapBackName();
     if (!document.body.classList.contains("atlas-open")){ cover(true); size(); if (!booting) map.focus({ preventScroll: true }); }
-    if (!ix){
+    if (!ix || !begun){                          // a small map elsewhere may have read the places already
       $status.textContent = "Loading the map…";
       try {
         await prepareStart();
