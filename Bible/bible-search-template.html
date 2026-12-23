@@ -1130,11 +1130,12 @@
   .atlas button,.atlas input{font:inherit;color:inherit;letter-spacing:inherit}
   .atlas button{background:none;border:0;border-radius:0;padding:0;margin:0;min-height:0;cursor:pointer;text-align:left;box-shadow:none}
   .atlas button:disabled{opacity:.4;cursor:default}
-  .atlas button:focus,.atlas a:focus,.atlas [tabindex]:focus{outline:none}
-  .atlas button:focus-visible,.atlas a:focus-visible,.atlas input:focus-visible,.atlas [tabindex]:focus-visible{outline:2px solid var(--at-focus);outline-offset:2px}
+  /* Two rules, as for the rest of the page: an engine without :focus-visible keeps the first. */
+  .atlas button:focus,.atlas a:focus,.atlas input:focus,.atlas [tabindex]:focus{outline:2px solid var(--at-focus);outline-offset:2px}
+  .atlas button:focus:not(:focus-visible),.atlas a:focus:not(:focus-visible),.atlas input:focus:not(:focus-visible),.atlas [tabindex]:focus:not(:focus-visible){outline:none}
   .at-map{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;-webkit-user-select:none;user-select:none}
   .at-map.grabbing{cursor:grabbing}
-  .atlas .at-map:focus-visible{outline-offset:-3px}
+  .atlas .at-map:focus{outline-offset:-3px}
   .at-map canvas{display:block;width:100%;height:100%}
   .at-map .am-live{position:absolute;left:0;top:0;pointer-events:none}
   .at-keys{position:absolute;left:0;top:0;width:0;height:0}
@@ -1191,7 +1192,7 @@
   .at-view{display:flex;flex-direction:column;gap:14px}
   .at-view p,.at-view dl,.at-view dd,.at-view h2,.at-view h3{margin:0;padding:0;border:0;letter-spacing:normal;text-transform:none;color:inherit}
   .atlas .at-vh h2{font:600 25px/1.15 var(--at-serif)}
-  .atlas .at-vh h2:focus-visible{outline:none}
+  .atlas .at-vh h2:focus{outline:none}
   .atlas .at-view h3{font:650 14px/1.4 inherit;font-size:14px;font-weight:650;margin-top:6px}
   .atlas .at-sub,.atlas .at-note{color:var(--at-soft)}
   .atlas .at-sub{margin-top:3px}
@@ -1253,7 +1254,7 @@
   .at-plate{position:absolute;inset:0;overflow:hidden;touch-action:none;cursor:grab;background:var(--at-sunk);-webkit-user-select:none;user-select:none}
   .at-plate[hidden]{display:none}
   .at-plate.grabbing{cursor:grabbing}
-  .atlas .at-plate:focus-visible{outline-offset:-3px}
+  .atlas .at-plate:focus{outline-offset:-3px}
   .at-plate img{position:absolute;left:0;top:0;max-width:none;transform-origin:0 0;pointer-events:none}
   .atlas.plated .at-extent,.atlas.plated .at-corner{display:none}
   .atlas .at-tall{padding:11px 6px}
