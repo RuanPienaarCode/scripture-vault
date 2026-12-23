@@ -85,7 +85,7 @@
   html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;color-scheme:dark}
   :root[data-theme="light"]{color-scheme:light}
   body{margin:0;color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.45;
-    background:var(--bg);-webkit-font-smoothing:antialiased}
+    background:var(--bg)}
   h1,h2,h3,h4,p{margin:0}
   a{color:var(--accent)}
   button,input,select,textarea{font:inherit;color:inherit}
@@ -133,11 +133,10 @@
   .lnk{display:inline-flex;align-items:center;gap:4px;min-height:36px;padding:0;background:none;border:0;color:var(--accent);
     text-decoration:underline;text-underline-offset:3px;cursor:pointer}
   .back{text-decoration:none;margin-left:-4px}
-  .rows{margin:0 -10px}
-  .row{display:block;width:100%;padding:9px 10px;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);
+  .row{display:block;width:100%;padding:9px 0;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);
     color:var(--ink);text-decoration:none;cursor:pointer}
   .row:last-child{border-bottom:0}
-  .row:hover{background:var(--code-bg)}
+  .row:hover{background:var(--code-bg);box-shadow:-10px 0 var(--code-bg),10px 0 var(--code-bg)}
   .row b{display:block;font-weight:600}
   .row span{display:block;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .row span.scr{font:16px/1.5 var(--scr)}
@@ -163,23 +162,25 @@
   .two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 48px}
 
   /* ── the books and their chapters ── on Home, on the Read page and in the reader's panel */
+  .books{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:4px 32px}
+  .panel .books{grid-template-columns:minmax(0,1fr)}
   .books h3{font:600 14px/1.4 var(--sans);color:var(--muted);margin:14px 0 4px}
-  .books .set{display:grid;grid-template-columns:1fr 1fr;grid-auto-flow:row dense;gap:4px 32px}
-  .books [data-book]{min-height:34px;margin:0 -8px;padding:0 8px;text-align:left;font-size:15px;background:none;border:0;border-radius:var(--r);cursor:pointer}
+  .books .set{display:flex;flex-wrap:wrap;margin:0 -8px}
+  .books [data-book]{min-height:34px;padding:0 8px;text-align:left;font-size:15px;background:none;border:0;border-radius:var(--r);cursor:pointer}
   .books [data-book]:hover{background:var(--code-bg)}
   .books [data-book][aria-current]{color:var(--accent);font-weight:600}
   .books [data-book][aria-expanded="true"]{background:var(--sel)}
-  .chs{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;padding:8px;margin:4px 0 8px;
+  .chs{flex:0 0 100%;display:grid;grid-template-columns:repeat(auto-fill,minmax(44px,1fr));gap:4px;padding:8px;margin:4px 0 8px;
     background:var(--code-bg);border-radius:var(--r)}
   .chs button{min-height:40px;padding:0;background:none;border:0;border-radius:6px;color:var(--muted);font-variant-numeric:tabular-nums;cursor:pointer}
   .chs button:hover{color:var(--ink);background:var(--sel)}
   .chs button[aria-current]{background:var(--pri);color:var(--onp);font-weight:600}
 
   /* ── Explore ── */
-  .doors{margin:0 -10px}
-  .doors button{display:flex;align-items:center;gap:16px;width:100%;min-height:66px;padding:10px;text-align:left;background:none;border:0;
+  .doors{margin:0}
+  .doors button{display:flex;align-items:center;gap:16px;width:100%;min-height:66px;padding:10px 0;text-align:left;background:none;border:0;
     border-bottom:1px solid var(--line);cursor:pointer}
-  .doors button:hover{background:var(--code-bg)}
+  .doors button:hover{background:var(--code-bg);box-shadow:-10px 0 var(--code-bg),10px 0 var(--code-bg)}
   .doors button>.ic:first-child{width:22px;height:22px;color:var(--accent)}
   .doors button>.ic:last-child{color:var(--muted)}
   .doors b{display:block;font-size:16px;font-weight:600}
@@ -197,7 +198,7 @@
   /* ── .pill — the third-tier strip control ── One component for every strip below the
      source tabs: the study card's sub-tabs, the in-panel pickers and the chapter-map
      scope toggle. It owns the shape; a strip sets only its size. */
-  .pill{display:inline-flex;align-items:center;font-family:var(--sans);font-weight:500;
+  .pill{display:inline-flex;align-items:center;font-family:var(--sans);font-weight:500;letter-spacing:normal;
     border-radius:999px;border:1px solid var(--line);
     cursor:pointer;white-space:nowrap;background:var(--panel);color:var(--muted)}
   .pill:hover{color:var(--ink);border-color:var(--muted)}
@@ -252,7 +253,7 @@
   .panel>header{display:flex;align-items:center;justify-content:space-between;min-height:52px;padding:4px 8px 4px 16px;border-bottom:1px solid var(--line)}
   .panel h2{font:600 17px/1.3 var(--sans)}
   .panel>div{overflow-y:auto;overscroll-behavior:contain;padding:8px 16px 16px}
-  .panel .books h3:first-child{margin-top:4px}
+  .panel .books div:first-child>h3{margin-top:4px}
   .trs{display:flex;flex-direction:column;gap:2px;margin:0 -8px}
   .trs button{display:flex;align-items:center;gap:12px;width:100%;min-height:52px;padding:6px 10px;text-align:left;background:none;border:0;border-radius:var(--r);cursor:pointer}
   .trs button:hover{background:var(--code-bg)}
@@ -736,7 +737,8 @@
   .ct{font:600 30px/1.2 var(--head);margin:0 0 14px}
   .hint{display:flex;align-items:center;gap:10px;padding:4px 4px 4px 14px;margin-bottom:16px;background:var(--code-bg);border-radius:var(--r)}
   .hint span{flex:1}
-  .hint>.ic{width:17px;height:17px;color:var(--accent)}
+  .hint>.ic{width:17px;height:17px}
+  .hint>.ic,.hint .icb{color:var(--accent)}
   /* page-turn: on chapter nav the outgoing chapter becomes a two-sided leaf laid
      over the incoming one, hinged on the spine — left for next, right for prev —
      and lifted 90° to edge-on. Built and removed by pageTurn(). */
@@ -772,12 +774,18 @@
   .side h2{font:600 17px/1.3 var(--sans);min-height:48px;display:flex;align-items:center}
   .side h3{font:600 14px/1.4 var(--sans);margin:18px 0 8px}
   .side h3:first-of-type{margin-top:2px}
-  .side .row{display:flex;align-items:center;gap:8px;min-height:36px;padding:6px 10px}
+  .side .row{display:flex;align-items:center;gap:8px;min-height:32px;padding:4px 0;border:0}
   .side .row .ic{width:15px;height:15px;color:var(--accent)}
   .side .row b{font-weight:500;flex:1;min-width:0}
-  .side .row.nt{display:block}
+  .side .row:hover{background:none;box-shadow:none}
+  .side .row:hover b{text-decoration:underline;text-underline-offset:3px}
+  .side .row.nt{display:block;padding:9px 0;border-bottom:1px solid var(--line)}
+  .side .row.nt:last-child{border-bottom:0}
   .side .row.nt b{font-weight:600}
   .side .rows+.btn{margin-top:8px}
+  .side .at-small{margin:0 0 6px;border:0;border-radius:8px}
+  .side .at-small-card.idle{display:none}
+  .side .pl-offer{margin-top:12px}
 
   /* An article, a topic, a prayer, a word: the same header, with the way back in it. */
   .reader-body.article{font-size:16px}
@@ -1305,7 +1313,7 @@
   /* ── wide panes ── The chapter keeps its measure and what goes with it stands beside it.
      The header is laid over the whole grid, not in a row of its own, or it could stick
      no further than that row. Must match studyBeside in the script. */
-  @media (min-width:1075px){
+  @media (min-width:1075px){ /* Side by side */
     .reader.chapter{display:grid;grid-template-columns:minmax(0,1fr) 340px;grid-template-rows:52px auto 1fr;align-items:start}
     .chapter .reader-panel{display:contents}
     .chapter .reader-head{grid-area:1/1/4/3;align-self:start}
@@ -1332,6 +1340,7 @@
       background:var(--bg);border-right:0;border-bottom:1px solid var(--line);transition:transform .22s var(--ease)}
     #places button{position:relative;flex:1 1 0;min-width:44px;flex-direction:column;justify-content:center;gap:2px;height:100%;padding:0;font-size:12.5px;border-radius:0;text-align:center}
     #places button[aria-current="page"]{background:none}
+    #places button[aria-current="page"] .ic{color:inherit}
     #places button[aria-current="page"]::after{content:"";position:absolute;left:18%;right:18%;bottom:-1px;height:3px;background:var(--acc)}
     #places button:focus{outline-offset:-3px}
     #places .find,#places .gap,#places .full,body.has-settings #places [data-settings]{display:none!important}
@@ -1350,11 +1359,11 @@
       background:var(--panel);color:var(--muted);font-size:16px;text-align:left;cursor:pointer}
     .hero{margin-top:14px;padding:22px 64px 22px 20px}
     .hero h1{font-size:36px}
-    .hero .text{font-size:18px}
+    .hero .text{font-size:18px;-webkit-line-clamp:7}
     .hero::after{right:20px;width:26px;height:92px}
     .two{grid-template-columns:minmax(0,1fr)}
-    .books .set{grid-template-columns:minmax(0,1fr);gap:0}
-    .books [data-book]{min-height:44px;margin:0 -9px;padding:0 9px;font-size:16px}
+    .books{grid-template-columns:minmax(0,1fr)}
+    .books [data-book]{min-height:44px;padding:0 9px;font-size:16px}
     .chs button{min-height:44px}
     .doors button{gap:12px}
     .panel,#popBooks{top:auto;left:0;right:0;bottom:0;width:auto;max-height:82%;border-width:1px 0 0;border-radius:16px 16px 0 0;animation:sheet .26s var(--ease)}
@@ -1518,7 +1527,7 @@
   <h1 id="placeTitle" tabindex="-1">Search the Bible</h1>
   <div class="searchbar">
     <div class="srctabs" id="srctabs" role="tablist" aria-label="My notes">
-      <button role="tab" id="tab-marks" data-s="marks" aria-controls="results" aria-selected="false" tabindex="-1">Highlights and notes</button>
+      <button role="tab" id="tab-marks" data-s="marks" aria-controls="results" aria-selected="false" tabindex="0">Highlights and notes</button>
       <button role="tab" id="tab-bookmarks" data-s="bookmarks" aria-controls="results" aria-selected="false" tabindex="-1">Bookmarks</button>
     </div>
     <div class="cmd">
@@ -3327,7 +3336,7 @@ function openReader(headHtml, bodyHtml, bodyClass, footHtml, sideHtml){
   if (close) close.addEventListener("click", closeReader);
   if (fresh) landAt(0);
   const title = $reader.querySelector(".ct");
-  if (title && !booting) title.focus({ preventScroll: true });
+  if (title){ title.tabIndex = -1; if (!booting) title.focus({ preventScroll: true }); }
 }
 // An article, a word or a message: the way back and the link out are in its header.
 function openPage(title, link, bodyHtml, bodyClass){
@@ -3335,7 +3344,7 @@ function openPage(title, link, bodyHtml, bodyClass){
   const followed = !$reader.hidden;
   if (!followed) under = here();                    // closeLink() names it
   openReader('<div>' + closeLink() + '</div>' + (link ? '<div><a class="obs" href="' + link + '">Open in Obsidian</a></div>' : ""),
-    '<h1 class="ct" tabindex="-1">' + title + '</h1>' + bodyHtml, "article " + (bodyClass || ""));
+    '<h1 class="ct">' + title + '</h1>' + bodyHtml, "article " + (bodyClass || ""));
   if (followed) landAt(0);     // a link in a note replaces the body: land at the top, not where the reader was
 }
 // neighbouring chapter across book boundaries: -1 = previous, +1 = next; null at the ends of the canon
@@ -3550,6 +3559,7 @@ async function mountReaderMap(t, bi, ch, scope){
       '<div class="rows">' + rows.slice(0, 8).map(x => '<button type="button" class="row" data-showmap="place" data-mkey="' + x.pi + '">' + ic("map-pin", true) +
         '<b>' + esc(x.p[0]) + '</b>' + (own.length ? '<span>' + (x.v ? "verse " + x.v : "whole chapter") + '</span>' : "") + '</button>').join("") + '</div>' +
       '<button type="button" class="btn" data-showmap="book" data-mkey="' + bi + (own.length ? "," + ch : "") + '">Open the map' + (rows.length > 8 ? " for all " + rows.length : "") + '</button>';
+    side.append(side.querySelector(".pl-offer"));    // the old maps come after the places
   }
   else body.querySelector(".ct").insertAdjacentHTML("beforebegin", html);
   if (p){
@@ -3698,7 +3708,7 @@ async function openVerse(t, bi, ch, v, dir, keep){
   const body = (from.place === "home" || from.place === "read" ? closeLink().replace("<button", "<button hidden") : closeLink()) +
     (recall("bs-hint") === "off" ? "" : '<p class="hint">' + ic("highlighter") + '<span>' + (onPhone() ? "Tap" : "Click") + ' a verse to highlight it, write a note or copy it.</span>' +
       '<button type="button" class="icb" data-nohint aria-label="Hide this tip">' + ic("x", true) + '</button></p>') +
-    '<h1 class="ct" tabindex="-1">' + name + '</h1>' +
+    '<h1 class="ct">' + name + '</h1>' +
     // data-v is what the study-panel click delegation reads, so every verse carries it.
     (rows.map(r => {
       const isT = r[2] === v;
@@ -8085,6 +8095,7 @@ const Atlas = (() => {
   }
   function buildSmall(e, m){
     e.textContent = "";
+    m.low = !!e.closest(".side");                // beside the chapter there is a list below it
     m.cv = h("canvas", { "aria-hidden": "true" });
     m.keys = h("div", { class: "at-small-keys", role: "group", "aria-label": "Places on this map" });
     m.pic = h("div", { class: "at-small-pic" }, m.cv, m.keys);
@@ -8095,7 +8106,7 @@ const Atlas = (() => {
   }
   function tellSmall(m, i){
     const p = i == null ? null : ix.P[i], whole = m.ch ? [m.bi, m.ch] : [m.bi], v = p && p.refs.find(k => k >> 16 === m.bi && (!m.ch || (k >> 8 & 255) === m.ch));
-    m.on = i; m.card.textContent = "";
+    m.on = i; m.card.textContent = ""; m.card.classList.toggle("idle", !p);
     m.card.append(h("p", {}, p ? [h("b", {}, p.n), " " + p.type] : "Tap a place to see more."),
       h("div", { class: "at-small-acts" }, v != null && verseLink("at-link", m.bi, v >> 8 & 255, v & 255, "Read " + refOf(v)), p && noteLink(p.note, "Open place note"),
         h("button", { type: "button", "data-showmap": p ? "place" : "book", "data-mkey": p ? i : whole.join() }, p ? "Show on the map" : "Open on the map")));
@@ -8105,7 +8116,7 @@ const Atlas = (() => {
   function drawSmall(m){
     const was = [cx, W, H, V, dpr, hits, taken, dots, late, named], pts = m.p.map(i => ix.P[i]).filter(Boolean), rest = m.all.map(i => ix.P[i]).filter(p => p && !m.p.includes(p.i));
     try {
-      W = m.w; H = Math.round(Math.max(210, Math.min(340, W * .56))); dpr = Math.min(window.devicePixelRatio || 1, 2);
+      W = m.w; H = Math.round(Math.max(m.low ? 186 : 210, Math.min(340, W * .56))); dpr = Math.min(window.devicePixelRatio || 1, 2);
       hits = []; taken = []; dots = []; late = []; named = [];
       V = C.fit(crowd(pts), W, H, { l: 14, r: 14, t: 12, b: 10 }, 9000);
       const g = { cv: m.cv, cx: m.cv.getContext("2d") }, pal = PALETTE[theme()];
@@ -8762,7 +8773,7 @@ const SOURCES = {
   words:         { name: "Dictionary", icon: "book-a", say: () => { const m = lexMeta(); return m ? m.n.toLocaleString("en") + " Hebrew and Greek words" : "Hebrew and Greek words"; } },
   prayers:       { name: "Prayers", icon: "hand-heart", say: () => { const n = notes("prayers").length; return n + " prayer" + (n === 1 ? "" : "s"); } },
   onthisday:     { name: "On this day", icon: "calendar-days", say: () => "What happened on today’s date" },
-  timeline:      { name: "Timeline", icon: "history", say: () => "Creation to the first churches, and on to today" },
+  timeline:      { name: "Timeline", icon: "history", say: () => "Creation to the first churches" },
   churchhistory: { name: "Church history", icon: "git-branch", say: () => "How the churches branched, as a family tree" },
   topics:        { name: "Topics", icon: "tags", say: () => "Key verses gathered by theme" },
   faq:           { name: "Questions and answers", icon: "circle-help", say: () => "Common questions, answered briefly" },
@@ -8877,11 +8888,11 @@ const chaptersHtml = (bi, at) => '<div class="chs" role="group" aria-label="Chap
 function booksHtml(at, open){
   return '<div class="books">' + BOOK_GROUPS.map(([name, from], g) => {
     const to = g + 1 < BOOK_GROUPS.length ? BOOK_GROUPS[g + 1][1] : BOOKS.length;
-    return '<h3>' + name + '</h3><div class="set">' + BOOKS.slice(from, to).map((b, i) => {
+    return '<div><h3>' + name + '</h3><div class="set">' + BOOKS.slice(from, to).map((b, i) => {
       const bi = from + i, on = !!(open && at && at.b === bi && STRUCT[bi].maxCh > 1);
       return '<button type="button" data-book="' + bi + '"' + (STRUCT[bi].maxCh ? "" : " disabled") + (at && at.b === bi ? ' aria-current="true"' : "") +
         (STRUCT[bi].maxCh > 1 ? ' aria-expanded="' + on + '"' : "") + '>' + esc(b) + '</button>' + (on ? chaptersHtml(bi, at) : "");
-    }).join("") + '</div>';
+    }).join("") + '</div></div>';
   }).join("") + '</div>';
 }
 document.addEventListener("click", e => {
@@ -9108,7 +9119,7 @@ function selectSource(s, focusInput, words){
 }
 $tabs.forEach(btn => btn.addEventListener("click", () => selectSource(btn.dataset.s)));
 // ← / → move between the tabs while they have the focus, per the WAI-ARIA tabs pattern.
-wireRovingStrip(document.getElementById("srctabs"), () => $tabs,
+wireRovingStrip(document.querySelector(".srctabs"), () => $tabs,
   strip => strip.findIndex(b => b.dataset.s === source),
   next => selectSource(next.dataset.s));
 
