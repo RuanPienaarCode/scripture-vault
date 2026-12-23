@@ -82,14 +82,10 @@ the folder, the filename, and the verse lines.
 
 ## Adding a translation
 
-The four codes are hardcoded in **two** places that must agree:
-
-- `TRANS` in `Bible/build-bible-search.js`
-- the filename regex in the same file, which whitelists `(ESV|NLT|AMP|KJV)`
-
-Then add the chip to `#popTrans` in `bible-search-template.html`, populate
-`Bible/{CODE}/{Book}/`, and rebuild. Adding a translation is a code change —
-unlike adding an article source, which is just a folder.
+Put its chapters in `Bible/{CODE}/{Book}/` in the format above, where `{CODE}` is a short
+name such as `KJV`, and refresh the page. Every folder under `Bible/` that holds books of
+the Bible is found by itself, so there is nothing to change in the code. Only add a text
+you have the right to store.
 
 ## Cross references, word studies, places, catena, commentary
 
@@ -103,14 +99,16 @@ read time. *(In this repository the generators and their `sources/` datasets are
 parked to keep the clone light — the main README's "Enrichment layer" section says
 how to restore them.)*
 
-## Rebuilding the search
+## Making the page again
+
+In Obsidian, press **Refresh** in Settings → Bible Search. From a terminal:
 
 ```
 node "Bible/build-bible-search.js" . "Bible/bible-search-template.html" "Bible Search.html"
 ```
 
 `Bible Search.html` is **generated** — edit `Bible/bible-search-template.html`
-instead, then rebuild. The Bible Search tab reloads itself when the file is
+instead, then make the page again. The open page reloads itself when the file is
 rewritten.
 
 ### Two build shapes
