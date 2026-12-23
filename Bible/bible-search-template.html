@@ -7394,7 +7394,7 @@ const Atlas = (() => {
     if (!rm || BORDERS.length < 2 || rm === _pcache[BORDERS[0]]) return;
     loadPayload(BORDERS[0]).then(d => {
       if (d.v !== 1 || !Array.isArray(d.maps) || rm === d || S.realm != null || S.from || past.length) return;
-      const now = eraMap(), i = now ? d.maps.findIndex(m => m.id === now.id) : null;
+      const i = S.era != null ? d.maps.findIndex(m => m.id === rm.maps[S.era].id) : null;      // also while the opening era stands aside
       if (i === -1) return;
       rm = d; S.era = i; show(); need();
     }).catch(() => {});
